@@ -28,7 +28,7 @@ class Client {
   }
 }
 
-let server, base, admin, store;
+let server, base, admin, store, oa, ORG;
 const newClient = () => new Client(base);
 
 before(async () => {
@@ -45,7 +45,7 @@ after(() => {
 
 async function makeUser(role, name = role) {
   const email = `${name}-${Math.random().toString(36).slice(2, 7)}@example.com`;
-  const r = await admin.call("/api/users", { method: "POST", body: { name, email, password: PW, role } });
+  const r = await oa.call("/api/users", { method: "POST", body: { name, email, password: PW, role } });
   assert.equal(r.status, 201, r.text);
   const c = newClient();
   const l = await c.call("/api/auth/login", { method: "POST", body: { email, password: PW } });
@@ -61,13 +61,22 @@ test("first-run setup creates the admin, then locks", async () => {
   assert.equal(weak.status, 400);
   const ok = await admin.call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "Ada", email: "Ada@Example.com", password: PW } });
   assert.equal(ok.status, 201);
-  assert.equal(ok.json.user.role, "admin");
+  assert.equal(ok.json.user.role, "platform_admin");
   assert.equal(ok.json.user.passHash, undefined, "never exposes the password hash");
   const me = (await admin.call("/api/auth/me")).json;
   assert.equal(me.user.email, "ada@example.com");
   assert.equal(me.needsSetup, false);
-  assert.ok(me.permissions.includes("users.manage"));
+  assert.ok(me.permissions.includes("platform.manage_staff"));
   assert.equal((await newClient().call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "B", email: "b@example.com", password: PW } })).status, 409);
+
+  // layer 2: the platform creates an organization and its first admin
+  const org = await admin.call("/api/platform/orgs", { method: "POST", body: { name: "Acme Corp", adminName: "Olga", adminEmail: "olga@acme.test", adminPassword: PW } });
+  assert.equal(org.status, 201, org.text);
+  assert.equal(org.json.slug, "acme-corp");
+  ORG = org.json;
+  oa = newClient();
+  assert.equal((await oa.call("/api/auth/login", { method: "POST", body: { email: "olga@acme.test", password: PW } })).status, 200);
+  assert.equal((await oa.call("/api/auth/me")).json.user.orgId, ORG.id);
 });
 
 test("login, logout, wrong password, CSRF header", async () => {
@@ -109,10 +118,10 @@ test("roles gate who can create and manage webinars", async () => {
   assert.equal((await host2.c.call("/api/admin/webinars")).json.length, 0);
   assert.equal((await host1.c.call("/api/admin/webinars")).json.length, 1);
   // admin manages everything
-  assert.equal((await admin.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 200);
+  assert.equal((await oa.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 200);
   // moderator can't manage
   assert.equal((await mod.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "ended" } })).status, 403);
-  await admin.call(`/api/admin/webinars/${w.id}`, { method: "DELETE" });
+  await oa.call(`/api/admin/webinars/${w.id}`, { method: "DELETE" });
 });
 
 test("chat, Q&A and moderation by role; moderators work on any webinar", async () => {
@@ -144,10 +153,10 @@ test("chat, Q&A and moderation by role; moderators work on any webinar", async (
 });
 
 test("the permission matrix is editable and enforced; admin role is locked", async () => {
-  const s = (await admin.call("/api/settings")).json;
+  const s = (await oa.call("/api/settings")).json;
   assert.ok(s.catalog["chat.post"]);
   const muted = { ...s.rolePermissions, attendee: s.rolePermissions.attendee.filter((p) => p !== "chat.post"), admin: [] };
-  const saved = (await admin.call("/api/settings", { method: "PUT", body: { rolePermissions: muted } })).json;
+  const saved = (await oa.call("/api/settings", { method: "PUT", body: { rolePermissions: muted } })).json;
   assert.equal(saved.rolePermissions.admin.length, Object.keys(s.catalog).length, "admin keeps every permission");
   assert.ok(!saved.rolePermissions.attendee.includes("chat.post"));
 
@@ -161,7 +170,7 @@ test("the permission matrix is editable and enforced; admin role is locked", asy
   // non-admins can't read or change settings or users
   assert.equal((await host.c.call("/api/settings")).status, 403);
   assert.equal((await host.c.call("/api/users")).status, 403);
-  await admin.call("/api/settings", { method: "PUT", body: { rolePermissions: s.rolePermissions } });
+  await oa.call("/api/settings", { method: "PUT", body: { rolePermissions: s.rolePermissions } });
 });
 
 test("guest registration and sign-up switches", async () => {
@@ -170,31 +179,34 @@ test("guest registration and sign-up switches", async () => {
   const guest = newClient();
   assert.equal((await guest.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Gina", email: "gina@example.com" } })).status, 200);
 
-  await admin.call("/api/settings", { method: "PUT", body: { allowGuestRegistration: false, allowSignup: false } });
+  await oa.call("/api/settings", { method: "PUT", body: { allowGuestRegistration: false, allowSignup: false } });
   assert.equal((await newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Gus", email: "gus@example.com" } })).status, 403);
-  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "X", email: "x@example.com", password: PW } })).status, 403);
+  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "X", email: "x@example.com", password: PW, orgId: ORG.id } })).status, 403);
 
-  await admin.call("/api/settings", { method: "PUT", body: { allowGuestRegistration: true, allowSignup: true } });
+  await oa.call("/api/settings", { method: "PUT", body: { allowGuestRegistration: true, allowSignup: true } });
   const su = newClient();
-  const r = await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW } });
+  const r = await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW, orgId: ORG.id } });
   assert.equal(r.status, 201);
+  assert.equal(r.json.user.orgId, ORG.id);
+  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "Z", email: "z@example.com", password: PW } })).status, 400, "an organization is required");
   assert.equal(r.json.user.role, "attendee", "self-signup never grants more than attendee");
-  assert.equal((await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW } })).status, 409);
+  assert.equal((await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW, orgId: ORG.id } })).status, 409);
 });
 
 test("user management guards: disable, last admin, self-protection", async () => {
   const u = await makeUser("host", "Dee");
   assert.equal((await u.c.call("/api/auth/me")).json.user.name, "Dee");
-  assert.equal((await admin.call(`/api/users/${u.id}`, { method: "PATCH", body: { disabled: true } })).status, 200);
+  assert.equal((await oa.call(`/api/users/${u.id}`, { method: "PATCH", body: { disabled: true } })).status, 200);
   assert.equal((await u.c.call("/api/auth/me")).json.user, null, "disabling ends their sessions");
   assert.equal((await newClient().call("/api/auth/login", { method: "POST", body: { email: u.email, password: PW } })).status, 401);
-  await admin.call(`/api/users/${u.id}`, { method: "PATCH", body: { disabled: false } });
+  await oa.call(`/api/users/${u.id}`, { method: "PATCH", body: { disabled: false } });
   assert.equal((await u.c.call("/api/auth/login", { method: "POST", body: { email: u.email, password: PW } })).status, 200);
 
-  const me = (await admin.call("/api/auth/me")).json.user;
-  assert.equal((await admin.call(`/api/users/${me.id}`, { method: "PATCH", body: { role: "attendee" } })).status, 400);
-  assert.equal((await admin.call(`/api/users/${me.id}`, { method: "DELETE" })).status, 400);
-  assert.equal((await admin.call(`/api/users/${u.id}`, { method: "PATCH", body: { role: "wizard" } })).status, 400);
+  const me = (await oa.call("/api/auth/me")).json.user;
+  assert.equal((await oa.call(`/api/users/${u.id}`, { method: "PATCH", body: { role: "platform_admin" } })).status, 400, "org admins can't hand out platform roles");
+  assert.equal((await oa.call(`/api/users/${me.id}`, { method: "PATCH", body: { role: "attendee" } })).status, 400);
+  assert.equal((await oa.call(`/api/users/${me.id}`, { method: "DELETE" })).status, 400);
+  assert.equal((await oa.call(`/api/users/${u.id}`, { method: "PATCH", body: { role: "wizard" } })).status, 400);
 
   // changing your own password needs the current one and keeps you signed in
   const bad = await u.c.call("/api/auth/account", { method: "PATCH", body: { currentPassword: "nope-nope-nope", newPassword: "another long password" } });
@@ -251,6 +263,87 @@ test("full webinar flow: guests, SSE, CSV, end", async () => {
   assert.equal((await g.call(`/api/webinars/${w.id}`)).status, 404);
 });
 
+test("layers: organizations are isolated from each other, platform staff see everything", async () => {
+  const beta = (await admin.call("/api/platform/orgs", { method: "POST", body: { name: "Beta Ltd", adminName: "Bea", adminEmail: "bea@beta.test", adminPassword: PW } })).json;
+  const ba = newClient();
+  await ba.call("/api/auth/login", { method: "POST", body: { email: "bea@beta.test", password: PW } });
+  const acmeHost = await makeUser("host", "AcmeHost");
+  const w = (await acmeHost.c.call("/api/admin/webinars", { method: "POST", body: { title: "Acme only", startsAt: "2030-01-01T10:00:00Z" } })).json;
+  assert.equal(w.orgId, ORG.id);
+
+  // Beta's admin sees nothing of Acme's, and can't touch it
+  assert.equal((await ba.call("/api/users")).json.some((u) => u.orgId === ORG.id), false);
+  assert.equal((await ba.call("/api/admin/webinars")).json.length, 0);
+  assert.equal((await ba.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 403);
+  assert.equal((await ba.call(`/api/admin/webinars/${w.id}/registrants`)).status, 403);
+  assert.equal((await ba.call(`/api/users/${acmeHost.id}`, { method: "PATCH", body: { disabled: true } })).status, 404);
+  // ...and spoofing the org header doesn't help an org user
+  assert.equal((await ba.call("/api/admin/webinars", { headers: { "X-Org": ORG.id } })).json.length, 0);
+  assert.equal((await ba.call("/api/platform/orgs")).status, 403);
+  assert.equal((await ba.call("/api/platform/orgs", { method: "POST", body: { name: "Evil" } })).status, 403);
+  // Beta's settings are independent of Acme's
+  await ba.call("/api/settings", { method: "PUT", body: { allowSignup: false } });
+  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "N", email: "n@beta.test", password: PW, orgId: beta.id } })).status, 403);
+  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "N", email: "n@acme.test", password: PW, orgId: ORG.id } })).status, 201);
+
+  // layer 1: platform staff
+  const all = (await admin.call("/api/admin/webinars", { headers: { "X-Org": "all" } })).json;
+  assert.ok(all.some((x) => x.id === w.id), "platform admin sees every organization's webinars");
+  assert.ok((await admin.call("/api/users", { headers: { "X-Org": ORG.id } })).json.some((u) => u.id === acmeHost.id));
+  assert.equal((await admin.call("/api/admin/webinars", { method: "POST", body: { title: "x", startsAt: "2030-01-01T10:00:00Z" } })).status, 400, "must choose an org");
+  assert.equal((await admin.call("/api/admin/webinars", { method: "POST", headers: { "X-Org": beta.id }, body: { title: "By staff", startsAt: "2030-01-01T10:00:00Z" } })).status, 201);
+
+  const staff = await admin.call("/api/users", { method: "POST", headers: { "X-Org": "platform" }, body: { name: "Sid", email: "sid@platform.test", password: PW, role: "support" } });
+  assert.equal(staff.status, 201, staff.text);
+  assert.equal(staff.json.scope, "platform");
+  const dev = await admin.call("/api/users", { method: "POST", headers: { "X-Org": "platform" }, body: { name: "Dev", email: "dev@platform.test", password: PW, role: "developer" } });
+  assert.equal(dev.status, 201);
+  assert.equal((await admin.call("/api/users", { method: "POST", headers: { "X-Org": "platform" }, body: { name: "H", email: "h@platform.test", password: PW, role: "host" } })).status, 400, "org roles aren't platform roles");
+  assert.ok(!(await admin.call("/api/users", { headers: { "X-Org": "platform" } })).json.some((u) => u.orgId), "platform staff list has no org members");
+
+  const support = newClient();
+  await support.call("/api/auth/login", { method: "POST", body: { email: "sid@platform.test", password: PW } });
+  assert.equal((await support.call("/api/platform/orgs")).json.length >= 2, true);
+  assert.equal((await support.call("/api/admin/webinars", { headers: { "X-Org": "all" } })).json.some((x) => x.id === w.id), true, "support can see everything");
+  assert.equal((await support.call(`/api/admin/webinars/${w.id}/registrants`)).status, 200);
+  assert.equal((await support.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 403, "support is read-only");
+  assert.equal((await support.call("/api/platform/orgs", { method: "POST", body: { name: "No" } })).status, 403);
+  assert.equal((await support.call("/api/users", { method: "POST", headers: { "X-Org": ORG.id }, body: { name: "x", email: "x@x.test", password: PW, role: "host" } })).status, 403);
+  assert.equal((await support.call("/api/users", { method: "POST", headers: { "X-Org": "platform" }, body: { name: "x", email: "x@x.test", password: PW, role: "support" } })).status, 403);
+
+  const developer = newClient();
+  await developer.call("/api/auth/login", { method: "POST", body: { email: "dev@platform.test", password: PW } });
+  assert.equal((await developer.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 200, "developers can act inside any org");
+  assert.equal((await developer.call("/api/users", { method: "POST", headers: { "X-Org": "platform" }, body: { name: "x", email: "x@x.test", password: PW, role: "support" } })).status, 403, "but can't manage staff");
+
+  // disabling an organization signs its people out and hides its webinars
+  assert.equal((await admin.call(`/api/platform/orgs/${beta.id}`, { method: "PATCH", body: { disabled: true } })).status, 200);
+  assert.equal((await ba.call("/api/auth/me")).json.user, null);
+  assert.equal((await ba.call("/api/auth/login", { method: "POST", body: { email: "bea@beta.test", password: PW } })).status, 401);
+  assert.ok(!(await newClient().call("/api/webinars")).json.some((x) => x.orgId === beta.id));
+  await admin.call(`/api/platform/orgs/${beta.id}`, { method: "PATCH", body: { disabled: false } });
+  assert.equal((await ba.call("/api/auth/login", { method: "POST", body: { email: "bea@beta.test", password: PW } })).status, 200);
+  assert.equal((await admin.call("/api/platform/orgs", { method: "POST", body: { name: "Acme Corp", adminName: "D", adminEmail: "d@d.test", adminPassword: PW } })).status, 409, "org address must be unique");
+  // the last platform admin can't be removed or demoted
+  const me = (await admin.call("/api/auth/me")).json.user;
+  assert.equal((await admin.call(`/api/users/${me.id}`, { method: "DELETE", headers: { "X-Org": "platform" } })).status, 400);
+});
+
+test("an existing single-tenant database is upgraded into a default organization", async () => {
+  const st = new Store(null);
+  st.data.users = [
+    { id: "u1", name: "Old Admin", email: "old@x.test", role: "admin", passHash: "s1$a$b", disabled: false },
+    { id: "u2", name: "Old Host", email: "host@x.test", role: "host", passHash: "s1$a$b", disabled: false },
+  ];
+  st.data.webinars = [{ id: "w1", ownerId: "u2", title: "Legacy", startsAt: "2030-01-01T10:00:00Z", status: "scheduled" }];
+  const srv = createApp({ store: st, adminToken: SETUP });
+  assert.equal(st.data.users[0].role, "platform_admin");
+  assert.equal(st.data.orgs.length, 1);
+  assert.equal(st.data.users[1].orgId, st.data.orgs[0].id);
+  assert.equal(st.data.webinars[0].orgId, st.data.orgs[0].id);
+  srv.close();
+});
+
 test("livekit token is a valid HS256 JWT with the right grants", () => {
   const t = signLiveKitToken({ apiKey: "k", apiSecret: "s3cret", room: "r1", identity: "host", name: "Sam", canPublish: true, now: 1_700_000_000_000 });
   const [h, p, sig] = t.split(".");
@@ -276,7 +369,9 @@ test("email, reminders and browser streaming respect roles", async () => {
   try {
     await adm.call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "Root", email: "root@example.com", password: PW } });
     assert.deepEqual((await adm.call("/api/auth/me")).json.config, { livekit: true, email: true });
-    await adm.call("/api/users", { method: "POST", body: { name: "Hal", email: "hal@example.com", password: PW, role: "host" } });
+    const o = (await adm.call("/api/platform/orgs", { method: "POST", body: { name: "Mail Co", adminName: "Ola", adminEmail: "ola@mail.test", adminPassword: PW } })).json;
+    const X = { "X-Org": o.id };
+    await adm.call("/api/users", { method: "POST", headers: X, body: { name: "Hal", email: "hal@example.com", password: PW, role: "host" } });
     const host = new Client(b);
     await host.call("/api/auth/login", { method: "POST", body: { email: "hal@example.com", password: PW } });
 
@@ -299,8 +394,8 @@ test("email, reminders and browser streaming respect roles", async () => {
     assert.equal(at.canPublish, false);
 
     // take broadcast permission away from hosts: they can still manage, but not publish
-    const cur = (await adm.call("/api/settings")).json.rolePermissions;
-    await adm.call("/api/settings", { method: "PUT", body: { rolePermissions: { ...cur, host: cur.host.filter((x) => x !== "stream.broadcast") } } });
+    const cur = (await adm.call("/api/settings", { headers: X })).json.rolePermissions;
+    await adm.call("/api/settings", { method: "PUT", headers: X, body: { rolePermissions: { ...cur, host: cur.host.filter((x) => x !== "stream.broadcast") } } });
     assert.equal((await host.call(`/api/webinars/${w.id}/livekit-token`, { method: "POST" })).json.canPublish, false);
   } finally {
     srv.closeAllConnections?.();

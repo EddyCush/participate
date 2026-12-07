@@ -4,7 +4,7 @@ import { StatusBadge } from "./Home.jsx";
 import { useAuth } from "../auth.jsx";
 
 export default function Detail({ id }) {
-  const { user, settings } = useAuth();
+  const { user, orgs } = useAuth();
   const [w, setW] = useState(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
@@ -35,6 +35,7 @@ export default function Detail({ id }) {
 
   return (
     <section className="detail">
+      <p className="org-line"><a href={`#/o/${w.orgSlug}`}>{w.orgName}</a></p>
       <StatusBadge status={w.status} />
       <h1>{w.title}</h1>
       <p className="muted">{fmtDate(w.startsAt)}{w.host && ` · Hosted by ${w.host}`} · {w.registered} registered</p>
@@ -54,7 +55,7 @@ export default function Detail({ id }) {
           {error && <p className="error">{error}</p>}
           <button className="btn" disabled={busy} onClick={register}>{busy ? "Registering…" : "Save my seat"}</button>
         </div>
-      ) : settings.allowGuestRegistration ? (
+      ) : (orgs.find((o) => o.id === w.orgId)?.allowGuestRegistration ?? true) ? (
         <form className="form" onSubmit={register}>
           <h2>Register</h2>
           <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" /></label>

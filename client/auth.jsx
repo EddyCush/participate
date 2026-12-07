@@ -1,14 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api } from "./api.js";
+import { api, getOrg, setOrg } from "./api.js";
 
 const Ctx = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [state, setState] = useState({ loading: true, user: null, permissions: [], needsSetup: false, settings: { allowSignup: true, allowGuestRegistration: true }, config: {} });
+  const [state, setState] = useState({ loading: true, user: null, permissions: [], needsSetup: false, orgs: [], config: {} });
+  const [activeOrg, setActive] = useState(getOrg());
 
   const refresh = useCallback(async () => {
     try {
       const me = await api("/api/auth/me");
+      if (!me.user || me.user.scope !== "platform") { setOrg(""); setActive(""); }
       setState({ loading: false, ...me });
     } catch {
       setState((s) => ({ ...s, loading: false }));
@@ -23,7 +25,9 @@ export function AuthProvider({ children }) {
     location.hash = "#/";
   }, [refresh]);
 
-  return <Ctx.Provider value={{ ...state, can, refresh, logout }}>{children}</Ctx.Provider>;
+  const chooseOrg = useCallback((id) => { setOrg(id); setActive(id); }, []);
+  const isPlatform = state.user?.scope === "platform";
+  return <Ctx.Provider value={{ ...state, can, refresh, logout, isPlatform, activeOrg, chooseOrg }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);

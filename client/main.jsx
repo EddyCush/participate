@@ -8,6 +8,7 @@ import Join from "./pages/Join.jsx";
 import Login from "./pages/Login.jsx";
 import Account from "./pages/Account.jsx";
 import Users from "./pages/Users.jsx";
+import Platform from "./pages/Platform.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 
 function useHash() {
@@ -21,14 +22,22 @@ function useHash() {
 }
 
 function Header() {
-  const { user, can } = useAuth();
-  const staff = can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
+  const { user, can, isPlatform, orgs, activeOrg, chooseOrg } = useAuth();
+  const staff = isPlatform || can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
   return (
     <header className="top">
       <a className="brand" href="#/">Participate</a>
       <nav>
+        {isPlatform && (
+          <select className="org-switch" value={activeOrg} onChange={(e) => chooseOrg(e.target.value)} aria-label="Working in organization">
+            <option value="">All organizations</option>
+            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        )}
+        {!isPlatform && user?.orgName && <span className="org-chip">{user.orgName}</span>}
+        {isPlatform && <a href="#/platform">Organizations</a>}
         {staff && <a href="#/admin">Host console</a>}
-        {can("users.manage") && <a href="#/admin/users">Users</a>}
+        {!isPlatform && can("users.manage") && <a href="#/admin/users">Users</a>}
         {user ? <a href="#/account">{user.name}</a> : <a href="#/login">Sign in</a>}
       </nav>
     </header>
@@ -44,6 +53,9 @@ function App() {
   else if (parts[0] === "w" && parts[1]) page = <Detail key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "room" && parts[1]) page = <Room key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "join" && parts[1]) page = <Join key={parts[1]} id={parts[1]} token={parts[2]} />;
+  else if (parts[0] === "o" && parts[1]) page = <Home key={parts[1]} orgSlug={parts[1]} />;
+  else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
+  else if (parts[0] === "platform") page = <Platform />;
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
   else if (parts[0] === "admin") page = <Admin />;
   else if (parts[0] === "account") page = <Account />;

@@ -16,7 +16,31 @@ export const PERMISSIONS = {
   "questions.vote": "Upvote questions",
   "users.manage": "Manage users, roles and permission settings",
 };
-export const ROLES = ["admin", "host", "moderator", "attendee"];
+export const ROLES = ["admin", "host", "moderator", "attendee"]; // roles inside an organization
+
+// Layer 1: platform staff (system developers). Their permissions apply across every organization.
+export const PLATFORM_PERMISSIONS = {
+  "platform.view_all": "See every organization, user, webinar and registrant",
+  "platform.manage_orgs": "Create and edit organizations, and act as admin inside any of them",
+  "platform.manage_staff": "Manage platform staff accounts and platform permission settings",
+};
+export const PLATFORM_ROLES = ["platform_admin", "developer", "support"];
+export const DEFAULT_PLATFORM_ROLE_PERMISSIONS = {
+  platform_admin: Object.keys(PLATFORM_PERMISSIONS),
+  developer: ["platform.view_all", "platform.manage_orgs"],
+  support: ["platform.view_all"],
+};
+export const isPlatformRole = (r) => PLATFORM_ROLES.includes(r);
+
+export function normalisePlatformSettings(input = {}) {
+  const rp = {};
+  for (const role of PLATFORM_ROLES) {
+    const given = input.rolePermissions?.[role];
+    const list = Array.isArray(given) ? given : DEFAULT_PLATFORM_ROLE_PERMISSIONS[role];
+    rp[role] = role === "platform_admin" ? Object.keys(PLATFORM_PERMISSIONS) : [...new Set(list.filter((p) => p in PLATFORM_PERMISSIONS))];
+  }
+  return { rolePermissions: rp };
+}
 const ATTENDEE = ["chat.post", "questions.ask", "questions.vote"];
 export const DEFAULT_ROLE_PERMISSIONS = {
   admin: Object.keys(PERMISSIONS),

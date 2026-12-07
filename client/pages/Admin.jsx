@@ -11,12 +11,12 @@ const toLocalInput = (iso) => {
 };
 
 export default function Admin() {
-  const { user, can, loading } = useAuth();
+  const { user, can, loading, isPlatform } = useAuth();
   if (loading) return <p className="muted">Loading…</p>;
   if (!user) return <Login next="#/admin" />;
   const canCreate = can("webinars.create");
   const canManage = can("webinars.manage_own") || can("webinars.manage_all");
-  if (!canCreate && !canManage) {
+  if (!isPlatform && !canCreate && !canManage) {
     return (
       <section>
         <h1>Host console</h1>
@@ -28,13 +28,15 @@ export default function Admin() {
 }
 
 function Console({ canCreate }) {
-  const { can } = useAuth();
+  const { can, isPlatform, activeOrg, orgs } = useAuth();
+  const manage = can("webinars.manage_own") || can("webinars.manage_all");
+  const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const [registrants, setRegistrants] = useState(null);
 
   const load = () => api("/api/admin/webinars").then(setList).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { setList(null); load(); }, [activeOrg]);
 
   const act = async (fn) => {
     setError("");
@@ -61,13 +63,14 @@ function Console({ canCreate }) {
     <section>
       <div className="bar">
         <h1>Host console</h1>
-        {can("users.manage") && <a className="btn ghost small" href="#/admin/users">Users and permissions</a>}
+        {(can("users.manage") || isPlatform) && inOrg && <a className="btn ghost small" href="#/admin/users">Users and permissions</a>}
       </div>
       {error && <p className="error">{error}</p>}
 
-      {canCreate && <WebinarForm onSaved={load} />}
+      {canCreate && inOrg && <WebinarForm onSaved={load} />}
+      {canCreate && !inOrg && <p className="notice">Choose an organization in the menu at the top to schedule a webinar for it.</p>}
 
-      <h2 className="section">Your webinars</h2>
+      <h2 className="section">{isPlatform ? (inOrg ? "Webinars in this organization" : "Webinars in every organization") : "Your webinars"}</h2>
       {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars yet.</p> : (
         <ul className="admin-list">
           {list.map((w) => (
@@ -75,17 +78,18 @@ function Console({ canCreate }) {
               <div>
                 <StatusBadge status={w.status} />
                 <h3>{w.title}</h3>
+                {isPlatform && <p className="org-tag">{w.orgName}</p>}
                 <p className="muted">{fmtDate(w.startsAt)} · {w.registered} registered</p>
                 <p className="muted small">Public page: <code>#/w/{w.id}</code></p>
               </div>
               <div className="btns">
-                {w.status === "scheduled" && <button className="btn small" onClick={() => setStatus(w, "live")}>Go live</button>}
-                {w.status === "live" && <button className="btn small danger" onClick={() => setStatus(w, "ended")}>End webinar</button>}
-                {w.status === "ended" && <button className="btn small ghost" onClick={() => setStatus(w, "scheduled")}>Reopen</button>}
+                {manage && w.status === "scheduled" && <button className="btn small" onClick={() => setStatus(w, "live")}>Go live</button>}
+                {manage && w.status === "live" && <button className="btn small danger" onClick={() => setStatus(w, "ended")}>End webinar</button>}
+                {manage && w.status === "ended" && <button className="btn small ghost" onClick={() => setStatus(w, "scheduled")}>Reopen</button>}
                 <a className="btn small ghost" href={`#/room/${w.id}`}>Open room</a>
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => showRegistrants(w)}>Registrants</button>}
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => downloadCsv(w)}>CSV</button>}
-                <button className="btn small ghost" onClick={() => remove(w)}>Delete</button>
+                {manage && <button className="btn small ghost" onClick={() => remove(w)}>Delete</button>}
               </div>
             </li>
           ))}

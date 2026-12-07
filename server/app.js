@@ -4,7 +4,8 @@ import { join, extname, normalize } from "node:path";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { signLiveKitToken } from "./livekit.js";
 import {
-  PERMISSIONS, ROLES, MIN_PASSWORD, SESSION_MS, normaliseSettings, hashPassword, verifyPassword,
+  PERMISSIONS, ROLES, PLATFORM_PERMISSIONS, PLATFORM_ROLES, isPlatformRole, normalisePlatformSettings,
+  MIN_PASSWORD, SESSION_MS, normaliseSettings, hashPassword, verifyPassword,
   createSession, findSession, destroySessions, createLimiter, parseCookies,
 } from "./auth.js";
 
@@ -37,26 +38,106 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   db.users ||= [];
   db.sessions ||= [];
   db.settings ||= {};
+  db.orgs ||= [];
+  db.platform ||= {};
   const streams = new Map(); // webinarId -> Set<res>
   const loginIpLimit = createLimiter(40, 15 * 60 * 1000);
   const loginEmailLimit = createLimiter(8, 15 * 60 * 1000);
   const setupLimit = createLimiter(10, 15 * 60 * 1000);
 
+  const slugify = (s) => clip(s, 60).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  const orgOf = (id) => db.orgs.find((o) => o.id === id);
+
+  // One-off upgrade from the single-tenant layout: every existing admin becomes platform staff, and everyone
+  // and everything else moves into a "Default organization".
+  if (!db.schema) {
+    const legacy = db.users.some((u) => u.role !== "admin") || db.webinars.length > 0;
+    if (legacy) {
+      const org = { id: randomUUID().slice(0, 8), name: "Default organization", slug: "default", disabled: false, createdAt: new Date().toISOString(), settings: normaliseSettings(db.settings) };
+      db.orgs.push(org);
+      for (const u of db.users) if (u.role !== "admin") u.orgId = org.id;
+      for (const w of db.webinars) w.orgId ||= org.id;
+    }
+    for (const u of db.users) if (u.role === "admin" && !u.orgId) u.role = "platform_admin";
+    db.schema = 2;
+    store.save();
+  }
+
   // ---------- permissions ----------
-  const settings = () => normaliseSettings(db.settings);
-  const permsOf = (user) => new Set(settings().rolePermissions[user ? user.role : "attendee"]);
-  const has = (user, p) => permsOf(user).has(p);
-  const need = (user, p) => {
+  const orgSettings = (orgId) => normaliseSettings(orgOf(orgId)?.settings);
+  const platformSettings = () => normalisePlatformSettings(db.platform);
+  const platPerms = (user) => (user && isPlatformRole(user.role) ? new Set(platformSettings().rolePermissions[user.role]) : new Set());
+  const hasPlat = (user, p) => platPerms(user).has(p);
+  const needPlat = (user, p) => {
     if (!user) throw new HttpError(401, "Please sign in");
-    if (!has(user, p)) throw new HttpError(403, "You don't have permission to do that");
+    if (!hasPlat(user, p)) throw new HttpError(403, "You don't have permission to do that");
   };
-  const canManage = (user, w) => !!user && (has(user, "webinars.manage_all") || (has(user, "webinars.manage_own") && w.ownerId === user.id));
-  const canModerate = (user, w) => !!user && (has(user, "chat.moderate") || canManage(user, w));
-  const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, disabled: !!u.disabled, createdAt: u.createdAt });
-  const activeAdmins = () => db.users.filter((u) => u.role === "admin" && !u.disabled);
+  const ATTENDEE_PERMS = ["chat.post", "questions.ask", "questions.vote"];
+  /** Effective organization-level permissions of a user inside one organization. */
+  const permsOf = (user, orgId) => {
+    const attendee = () => new Set(orgSettings(orgId).rolePermissions.attendee);
+    if (!user) return attendee();
+    if (isPlatformRole(user.role)) {
+      const pp = platPerms(user);
+      if (pp.has("platform.manage_orgs")) return new Set(Object.keys(PERMISSIONS)); // acts as admin everywhere
+      if (pp.has("platform.view_all")) return new Set(["registrants.view", ...ATTENDEE_PERMS]); // read-only
+      return attendee();
+    }
+    if (user.orgId !== orgId) return attendee(); // members of another organization are just visitors here
+    return new Set(orgSettings(orgId).rolePermissions[user.role] || []);
+  };
+  const has = (user, p, orgId) => permsOf(user, orgId).has(p);
+  const need = (user, p, orgId) => {
+    if (!user) throw new HttpError(401, "Please sign in");
+    if (!has(user, p, orgId)) throw new HttpError(403, "You don't have permission to do that");
+  };
+  const canManage = (user, w) => !!user && (has(user, "webinars.manage_all", w.orgId) || (has(user, "webinars.manage_own", w.orgId) && w.ownerId === user.id));
+  const canModerate = (user, w) => !!user && (has(user, "chat.moderate", w.orgId) || canManage(user, w));
+  const canSee = (user, w) => canManage(user, w) || hasPlat(user, "platform.view_all");
+  const publicUser = (u) => ({
+    id: u.id, name: u.name, email: u.email, role: u.role, disabled: !!u.disabled, createdAt: u.createdAt,
+    scope: isPlatformRole(u.role) ? "platform" : "org", orgId: u.orgId || null, orgName: u.orgId ? orgOf(u.orgId)?.name || "" : "",
+  });
+  const publicOrg = (o) => ({ id: o.id, name: o.name, slug: o.slug, allowSignup: orgSettings(o.id).allowSignup, allowGuestRegistration: orgSettings(o.id).allowGuestRegistration });
+  const activeOrgs = () => db.orgs.filter((o) => !o.disabled);
+
+  /** The organization a staff request is about. Org users are pinned to their own; platform staff pick one with the X-Org header. */
+  const ctxOrg = (req, { required = false } = {}) => {
+    const u = req.user;
+    if (!isPlatformRole(u.role)) return u.orgId;
+    const h = String(req.headers["x-org"] || "");
+    if (!h || h === "all" || h === "platform") {
+      if (required) throw new HttpError(400, "Choose an organization first");
+      return null;
+    }
+    if (!orgOf(h)) throw new HttpError(404, "Organization not found");
+    return h;
+  };
+  /** Which group of accounts a user-management request is about: one organization's members, or platform staff. */
+  const userScope = (req, write) => {
+    const u = req.user;
+    if (!u) throw new HttpError(401, "Please sign in");
+    const h = String(req.headers["x-org"] || "");
+    if (isPlatformRole(u.role) && (!h || h === "all" || h === "platform")) {
+      needPlat(u, write ? "platform.manage_staff" : "platform.view_all");
+      return { orgId: null };
+    }
+    const orgId = isPlatformRole(u.role) ? h : u.orgId;
+    if (!orgOf(orgId)) throw new HttpError(404, "Organization not found");
+    if (isPlatformRole(u.role)) needPlat(u, write ? "platform.manage_orgs" : "platform.view_all");
+    else need(u, "users.manage", orgId);
+    return { orgId };
+  };
+  const inScope = (u, scope) => (scope.orgId ? u.orgId === scope.orgId && !isPlatformRole(u.role) : isPlatformRole(u.role));
+  const scopeRoles = (scope) => (scope.orgId ? ROLES : PLATFORM_ROLES);
+  const scopeAdminRole = (scope) => (scope.orgId ? "admin" : "platform_admin");
+  const activeAdmins = (scope) => db.users.filter((u) => inScope(u, scope) && u.role === scopeAdminRole(scope) && !u.disabled);
 
   const publicWebinar = (w) => ({
     id: w.id,
+    orgId: w.orgId,
+    orgName: orgOf(w.orgId)?.name || "",
+    orgSlug: orgOf(w.orgId)?.slug || "",
     title: w.title,
     description: w.description,
     host: w.host,
@@ -72,18 +153,21 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     const isHost = canManage(user, w);
     const isMod = !isHost && canModerate(user, w);
     if (isHost || isMod) {
-      return { name: user.name, isHost, isMod, token: `u:${user.id}`, perms: permsOf(user), canBroadcast: isHost && has(user, "stream.broadcast") };
+      return { name: user.name, isHost, isMod, token: `u:${user.id}`, perms: permsOf(user, w.orgId), canBroadcast: isHost && has(user, "stream.broadcast", w.orgId) };
+    }
+    if (hasPlat(user, "platform.view_all")) {
+      return { name: user.name, isHost: false, isMod: false, token: `u:${user.id}`, perms: permsOf(user, w.orgId), canBroadcast: false };
     }
     const token = req.headers["x-attendee-token"] || url.searchParams.get("token");
     let reg = token && db.registrations.find((r) => r.token === token && r.webinarId === w.id);
     if (!reg && user) reg = db.registrations.find((r) => r.userId === user.id && r.webinarId === w.id);
     if (!reg) throw new HttpError(401, "Please register to join this webinar");
-    return { name: reg.name, isHost: false, isMod: false, token: reg.token, perms: permsOf(user), canBroadcast: false };
+    return { name: reg.name, isHost: false, isMod: false, token: reg.token, perms: permsOf(user, w.orgId), canBroadcast: false };
   };
 
   const getWebinar = (id) => {
     const w = db.webinars.find((x) => x.id === id);
-    if (!w) throw new HttpError(404, "Webinar not found");
+    if (!w || orgOf(w.orgId)?.disabled) throw new HttpError(404, "Webinar not found");
     return w;
   };
 
@@ -211,19 +295,19 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (pw.length > 200) throw new HttpError(400, "Password is too long");
     return pw;
   };
-  const checkRole = (r) => {
-    if (!ROLES.includes(r)) throw new HttpError(400, "Unknown role");
+  const checkRole = (r, scope) => {
+    if (!scopeRoles(scope).includes(r)) throw new HttpError(400, "Unknown role");
     return r;
   };
-  const addUser = async ({ name, email, password, role }) => {
+  const addUser = async ({ name, email, password, role, orgId = null }) => {
     if (db.users.some((u) => u.email === email)) throw new HttpError(409, "An account with that email already exists");
-    const u = { id: randomUUID(), name, email, role, passHash: await hashPassword(password), disabled: false, createdAt: new Date().toISOString() };
+    const u = { id: randomUUID(), name, email, role, orgId, passHash: await hashPassword(password), disabled: false, createdAt: new Date().toISOString() };
     db.users.push(u);
     store.save();
     return u;
   };
-  const leavesNoAdmin = (u, { role, disabled, remove }) =>
-    u.role === "admin" && !u.disabled && activeAdmins().length === 1 && (remove || (role && role !== "admin") || disabled === true);
+  const leavesNoAdmin = (u, scope, { role, disabled, remove }) =>
+    u.role === scopeAdminRole(scope) && !u.disabled && activeAdmins(scope).length === 1 && (remove || (role && role !== u.role) || disabled === true);
 
   // ---------- route handlers ----------
   async function handleApi(req, res, url) {
@@ -234,30 +318,32 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     const cookieToken = parseCookies(req.headers.cookie).sid;
     const session = findSession(db, cookieToken);
     req.user = session?.user || null;
+    if (req.user?.orgId && orgOf(req.user.orgId)?.disabled) req.user = null;
     // CSRF: cookie-authenticated writes must carry a header a cross-site form cannot send.
     if (m !== "GET" && req.user && req.headers["x-requested-with"] !== "webinar") throw new HttpError(403, "Missing request header");
 
     // ----- auth -----
     if (m === "GET" && path === "/api/auth/me") {
-      const s = settings();
+      const u = req.user;
+      const permissions = !u ? ATTENDEE_PERMS : isPlatformRole(u.role) ? [...platPerms(u), ...permsOf(u, null)] : [...permsOf(u, u.orgId)];
       return send(res, 200, {
-        user: req.user ? publicUser(req.user) : null,
-        permissions: [...permsOf(req.user)],
-        needsSetup: db.users.length === 0,
-        settings: { allowSignup: s.allowSignup, allowGuestRegistration: s.allowGuestRegistration },
+        user: u ? publicUser(u) : null,
+        permissions: [...new Set(permissions)],
+        needsSetup: !db.users.some((x) => isPlatformRole(x.role)),
+        orgs: activeOrgs().map(publicOrg),
         config: { livekit: !!livekit, email: !!mailer },
       });
     }
 
     if (m === "POST" && path === "/api/auth/setup") {
-      if (db.users.length) throw new HttpError(409, "Setup is already complete");
+      if (db.users.some((x) => isPlatformRole(x.role))) throw new HttpError(409, "Setup is already complete");
       if (!setupLimit.check(clientIp(req))) throw new HttpError(429, "Too many attempts. Try again later.");
       const b = await readBody(req);
       if (!safeEqual(b.setupToken ?? "", adminToken)) {
         setupLimit.fail(clientIp(req));
         throw new HttpError(401, "That setup token is not correct");
       }
-      const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: "admin" });
+      const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: "platform_admin" });
       startSession(req, res, u);
       return send(res, 201, { user: publicUser(u) });
     }
@@ -270,8 +356,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         setupLimit.fail(clientIp(req));
         throw new HttpError(401, "That token is not correct");
       }
-      const u = db.users.find((x) => x.email === clip(b.email, 120).toLowerCase() && x.role === "admin");
-      if (!u) throw new HttpError(404, "No admin account with that email");
+      const u = db.users.find((x) => x.email === clip(b.email, 120).toLowerCase() && x.role === "platform_admin");
+      if (!u) throw new HttpError(404, "No platform admin account with that email");
       u.passHash = await hashPassword(checkPassword(b.password));
       u.disabled = false;
       destroySessions(db, { userId: u.id });
@@ -281,9 +367,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     }
 
     if (m === "POST" && path === "/api/auth/signup") {
-      if (!settings().allowSignup) throw new HttpError(403, "Sign-ups are turned off");
       const b = await readBody(req);
-      const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: "attendee" });
+      const org = orgOf(String(b.orgId ?? ""));
+      if (!org || org.disabled) throw new HttpError(400, "Please choose an organization");
+      if (!orgSettings(org.id).allowSignup) throw new HttpError(403, "Sign-ups are turned off for this organization");
+      const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: "attendee", orgId: org.id });
       startSession(req, res, u);
       return send(res, 201, { user: publicUser(u) });
     }
@@ -295,10 +383,10 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (!loginIpLimit.check(ipKey) || !loginEmailLimit.check(email)) throw new HttpError(429, "Too many attempts. Try again in a few minutes.");
       const u = db.users.find((x) => x.email === email);
       const ok = await verifyPassword(String(b.password ?? "").slice(0, 200), u?.passHash);
-      if (!ok || u.disabled) {
+      if (!ok || u.disabled || (u.orgId && orgOf(u.orgId)?.disabled)) {
         loginIpLimit.fail(ipKey);
         loginEmailLimit.fail(email);
-        throw new HttpError(401, u?.disabled && ok ? "This account has been disabled" : "Incorrect email or password");
+        throw new HttpError(401, ok && (u.disabled || orgOf(u.orgId)?.disabled) ? "This account has been disabled" : "Incorrect email or password");
       }
       loginEmailLimit.reset(email);
       startSession(req, res, u);
@@ -325,28 +413,28 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       return send(res, 200, { user: publicUser(req.user) });
     }
 
-    // ----- user management -----
+    // ----- user management (one organization's members, or platform staff) -----
     if (path === "/api/users" || path.startsWith("/api/users/") || path === "/api/settings") {
-      need(req.user, "users.manage");
+      const scope = userScope(req, m !== "GET");
 
-      if (m === "GET" && path === "/api/users") return send(res, 200, db.users.map(publicUser));
+      if (m === "GET" && path === "/api/users") return send(res, 200, db.users.filter((u) => inScope(u, scope)).map(publicUser));
 
       if (m === "POST" && path === "/api/users") {
         const b = await readBody(req);
-        const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: checkRole(b.role || "attendee") });
+        const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: checkRole(b.role || (scope.orgId ? "attendee" : "support"), scope), orgId: scope.orgId });
         return send(res, 201, publicUser(u));
       }
 
       if ((p = path.match(/^\/api\/users\/([\w-]+)$/))) {
-        const u = db.users.find((x) => x.id === p[1]);
+        const u = db.users.find((x) => x.id === p[1] && inScope(x, scope));
         if (!u) throw new HttpError(404, "User not found");
         if (m === "PATCH") {
           const b = await readBody(req);
-          const change = { role: b.role !== undefined ? checkRole(b.role) : undefined, disabled: b.disabled };
-          if (u.id === req.user.id && (change.disabled === true || (change.role && change.role !== u.role && u.role === "admin"))) {
+          const change = { role: b.role !== undefined ? checkRole(b.role, scope) : undefined, disabled: b.disabled };
+          if (u.id === req.user.id && (change.disabled === true || (change.role && change.role !== u.role && u.role === scopeAdminRole(scope)))) {
             throw new HttpError(400, "You can't remove your own admin access or disable yourself");
           }
-          if (leavesNoAdmin(u, change)) throw new HttpError(400, "There must be at least one active admin");
+          if (leavesNoAdmin(u, scope, change)) throw new HttpError(400, "There must be at least one active admin");
           if (b.name !== undefined) u.name = checkName(b.name);
           if (change.role) u.role = change.role;
           if (change.disabled !== undefined) u.disabled = !!change.disabled;
@@ -357,7 +445,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         }
         if (m === "DELETE") {
           if (u.id === req.user.id) throw new HttpError(400, "You can't delete your own account");
-          if (leavesNoAdmin(u, { remove: true })) throw new HttpError(400, "There must be at least one active admin");
+          if (leavesNoAdmin(u, scope, { remove: true })) throw new HttpError(400, "There must be at least one active admin");
           db.users.splice(db.users.indexOf(u), 1);
           destroySessions(db, { userId: u.id });
           for (const w of db.webinars) if (w.ownerId === u.id) w.ownerId = req.user.id;
@@ -367,13 +455,65 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
 
       if (path === "/api/settings") {
-        if (m === "GET") return send(res, 200, { ...settings(), catalog: PERMISSIONS, roles: ROLES });
+        const view = () =>
+          scope.orgId
+            ? { ...orgSettings(scope.orgId), catalog: PERMISSIONS, roles: ROLES, scope: "org" }
+            : { ...platformSettings(), catalog: PLATFORM_PERMISSIONS, roles: PLATFORM_ROLES, scope: "platform" };
+        if (m === "GET") return send(res, 200, view());
         if (m === "PUT") {
           const b = await readBody(req);
-          db.settings = normaliseSettings({ ...settings(), ...b });
+          if (scope.orgId) orgOf(scope.orgId).settings = normaliseSettings({ ...orgSettings(scope.orgId), ...b });
+          else db.platform = normalisePlatformSettings({ ...platformSettings(), ...b });
           store.save();
-          return send(res, 200, { ...settings(), catalog: PERMISSIONS, roles: ROLES });
+          return send(res, 200, view());
         }
+      }
+    }
+
+    // ----- organizations (layer 2) -----
+    if (m === "GET" && path === "/api/orgs") return send(res, 200, activeOrgs().map(publicOrg));
+
+    if (path === "/api/platform/orgs" || path.startsWith("/api/platform/orgs/")) {
+      if (!req.user) throw new HttpError(401, "Please sign in");
+      const summary = (o) => ({
+        ...publicOrg(o), disabled: !!o.disabled, createdAt: o.createdAt,
+        users: db.users.filter((u) => u.orgId === o.id).length,
+        admins: db.users.filter((u) => u.orgId === o.id && u.role === "admin").map((u) => ({ name: u.name, email: u.email })),
+        webinars: db.webinars.filter((w) => w.orgId === o.id).length,
+        live: db.webinars.filter((w) => w.orgId === o.id && w.status === "live").length,
+        registrations: db.registrations.filter((r) => db.webinars.some((w) => w.id === r.webinarId && w.orgId === o.id)).length,
+      });
+      if (m === "GET" && path === "/api/platform/orgs") {
+        needPlat(req.user, "platform.view_all");
+        return send(res, 200, db.orgs.map(summary));
+      }
+      needPlat(req.user, "platform.manage_orgs");
+      if (m === "POST" && path === "/api/platform/orgs") {
+        const b = await readBody(req);
+        const name = clip(b.name, 80);
+        if (!name) throw new HttpError(400, "Organization name is required");
+        let slug = slugify(b.slug || name);
+        if (!slug) throw new HttpError(400, "Please use letters or numbers in the name");
+        if (db.orgs.some((o) => o.slug === slug)) throw new HttpError(409, "That organization address is already taken");
+        const adminName = checkName(b.adminName), adminEmail = checkEmail(b.adminEmail), adminPassword = checkPassword(b.adminPassword);
+        if (db.users.some((u) => u.email === adminEmail)) throw new HttpError(409, "An account with that email already exists");
+        const org = { id: randomUUID().slice(0, 8), name, slug, disabled: false, createdAt: new Date().toISOString(), settings: normaliseSettings({}) };
+        db.orgs.push(org);
+        await addUser({ name: adminName, email: adminEmail, password: adminPassword, role: "admin", orgId: org.id });
+        store.save();
+        return send(res, 201, summary(org));
+      }
+      if ((p = path.match(/^\/api\/platform\/orgs\/([\w-]+)$/)) && m === "PATCH") {
+        const org = orgOf(p[1]);
+        if (!org) throw new HttpError(404, "Organization not found");
+        const b = await readBody(req);
+        if (b.name !== undefined) org.name = clip(b.name, 80) || org.name;
+        if (b.disabled !== undefined) {
+          org.disabled = !!b.disabled;
+          if (org.disabled) for (const u of db.users) if (u.orgId === org.id) destroySessions(db, { userId: u.id });
+        }
+        store.save();
+        return send(res, 200, summary(org));
       }
     }
 
@@ -383,7 +523,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     }
 
     if (m === "GET" && path === "/api/webinars") {
-      const list = db.webinars.map(publicWebinar).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+      const slug = url.searchParams.get("org");
+      const list = db.webinars
+        .filter((w) => !orgOf(w.orgId)?.disabled && (!slug || orgOf(w.orgId)?.slug === slug))
+        .map(publicWebinar)
+        .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
       return send(res, 200, list);
     }
 
@@ -399,7 +543,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (req.user) {
         ({ name, email } = req.user);
       } else {
-        if (!settings().allowGuestRegistration) throw new HttpError(403, "Please sign in or create an account to register");
+        if (!orgSettings(w.orgId).allowGuestRegistration) throw new HttpError(403, "Please sign in or create an account to register");
         name = checkName(b.name);
         email = checkEmail(b.email);
       }
@@ -507,21 +651,24 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (!req.user) throw new HttpError(401, "Please sign in");
 
       if (m === "GET" && path === "/api/admin/webinars") {
-        const list = db.webinars.filter((w) => canManage(req.user, w));
+        const orgId = ctxOrg(req);
+        const list = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && canSee(req.user, w));
         return send(res, 200, list.map((w) => ({ ...publicWebinar(w), streamUrl: w.streamUrl, ownerId: w.ownerId })).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)));
       }
 
       if (m === "POST" && path === "/api/admin/webinars") {
-        need(req.user, "webinars.create");
+        const orgId = ctxOrg(req, { required: true });
+        need(req.user, "webinars.create", orgId);
         const b = await readBody(req);
         const title = clip(b.title, 120);
         if (!title) throw new HttpError(400, "Title is required");
         const startsAt = new Date(b.startsAt);
         if (isNaN(startsAt)) throw new HttpError(400, "A valid start date/time is required");
         const mode = validMode(b.streamMode);
-        if (mode === "livekit") need(req.user, "stream.broadcast");
+        if (mode === "livekit") need(req.user, "stream.broadcast", orgId);
         const w = {
           id: randomUUID().slice(0, 8),
+          orgId,
           ownerId: req.user.id,
           title,
           description: clip(b.description, 2000),
@@ -552,7 +699,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           if (b.streamUrl !== undefined) w.streamUrl = validStreamUrl(clip(b.streamUrl, 500));
           if (b.streamMode !== undefined) {
             w.streamMode = validMode(b.streamMode);
-            if (w.streamMode === "livekit") need(req.user, "stream.broadcast");
+            if (w.streamMode === "livekit") need(req.user, "stream.broadcast", w.orgId);
           }
           if (b.status !== undefined) {
             if (!["scheduled", "live", "ended"].includes(b.status)) throw new HttpError(400, "Invalid status");
@@ -574,8 +721,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
 
       if ((p = path.match(/^\/api\/admin\/webinars\/([\w-]+)\/registrants(\.csv)?$/)) && m === "GET") {
         const w = getWebinar(p[1]);
-        if (!canManage(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");
-        need(req.user, "registrants.view");
+        if (!canSee(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");
+        need(req.user, "registrants.view", w.orgId);
         const rows = db.registrations.filter((r) => r.webinarId === w.id).map(({ name, email, at }) => ({ name, email, at }));
         if (!p[2]) return send(res, 200, rows);
         // Prefix cells starting with = + - @ to avoid spreadsheet formula injection.

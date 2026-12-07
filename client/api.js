@@ -14,11 +14,22 @@ export { safeStorage as storage };
 /** Guest attendees keep a per-webinar token in this browser (signed-in users don't need one). */
 export const attendeeToken = (id) => safeStorage.get(`attendee:${id}`);
 
+/** Platform staff choose which organization they are working in; it is sent with every request (org users are pinned server-side). */
+let currentOrg = safeStorage.get("org") || "";
+export const getOrg = () => currentOrg;
+export const setOrg = (id) => {
+  currentOrg = id || "";
+  if (currentOrg) safeStorage.set("org", currentOrg);
+  else safeStorage.del("org");
+};
+
 /** The session cookie is sent automatically; X-Requested-With is the CSRF guard the server requires on writes. */
-export async function api(path, { method = "GET", body, token } = {}) {
+export async function api(path, { method = "GET", body, token, org } = {}) {
   const headers = { "X-Requested-With": "webinar" };
   if (body) headers["Content-Type"] = "application/json";
   if (token) headers["X-Attendee-Token"] = token;
+  const useOrg = org ?? currentOrg;
+  if (useOrg) headers["X-Org"] = useOrg;
   const res = await fetch(path, { method, headers, credentials: "same-origin", body: body ? JSON.stringify(body) : undefined });
   const text = await res.text();
   let data = null;

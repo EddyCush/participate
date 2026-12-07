@@ -3,7 +3,9 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 
 export default function Login({ next = "#/" }) {
-  const { needsSetup, settings, refresh } = useAuth();
+  const { needsSetup, orgs, refresh } = useAuth();
+  const signupOrgs = orgs.filter((o) => o.allowSignup);
+  const [orgId, setOrgId] = useState(() => signupOrgs.find((o) => location.hash.startsWith(`#/o/${o.slug}`))?.id || signupOrgs[0]?.id || "");
   const [mode, setMode] = useState(needsSetup ? "setup" : "login");
   const [f, setF] = useState({ name: "", email: "", password: "", setupToken: "" });
   const [error, setError] = useState("");
@@ -16,7 +18,7 @@ export default function Login({ next = "#/" }) {
     setError("");
     const path = { login: "/api/auth/login", signup: "/api/auth/signup", setup: "/api/auth/setup", recover: "/api/auth/recover" }[mode];
     try {
-      await api(path, { method: "POST", body: f });
+      await api(path, { method: "POST", body: mode === "signup" ? { ...f, orgId } : f });
       await refresh();
       location.hash = next;
     } catch (err) {
@@ -26,15 +28,16 @@ export default function Login({ next = "#/" }) {
     }
   }
 
-  const titles = { login: "Sign in", signup: "Create an account", setup: "Set up the first admin", recover: "Recover admin access" };
+  const titles = { login: "Sign in", signup: "Create an account", setup: "Set up the platform admin", recover: "Recover admin access" };
   const needsName = mode === "signup" || mode === "setup";
   const needsToken = mode === "setup" || mode === "recover";
 
   return (
     <form className="form narrow" onSubmit={submit}>
       <h1>{titles[mode]}</h1>
-      {mode === "setup" && <p className="hint">No accounts exist yet. Enter the server's <code>ADMIN_TOKEN</code> to prove you own it, then choose your own admin login.</p>}
-      {mode === "recover" && <p className="hint">Enter the server's <code>ADMIN_TOKEN</code> and the email of an admin account to set a new password.</p>}
+      {mode === "signup" && <label>Organization<select value={orgId} onChange={(e) => setOrgId(e.target.value)} required>{signupOrgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+      {mode === "setup" && <p className="hint">No accounts exist yet. Enter the server's <code>ADMIN_TOKEN</code> to prove you own it, then choose your own platform admin login.</p>}
+      {mode === "recover" && <p className="hint">Enter the server's <code>ADMIN_TOKEN</code> and the email of a platform admin account to set a new password.</p>}
       {needsName && <label>Name<input value={f.name} onChange={set("name")} required maxLength={80} autoComplete="name" /></label>}
       <label>Email<input type="email" value={f.email} onChange={set("email")} required maxLength={120} autoComplete="email" /></label>
       <label>
@@ -47,7 +50,7 @@ export default function Login({ next = "#/" }) {
       <button className="btn" disabled={busy}>{busy ? "Please wait…" : titles[mode]}</button>
       <p className="hint switch">
         {mode !== "login" && <button type="button" className="link" onClick={() => setMode("login")}>Sign in</button>}
-        {mode === "login" && settings.allowSignup && <button type="button" className="link" onClick={() => setMode("signup")}>Create an account</button>}
+        {mode === "login" && signupOrgs.length > 0 && <button type="button" className="link" onClick={() => setMode("signup")}>Create an account</button>}
         {mode === "login" && <button type="button" className="link" onClick={() => setMode("recover")}>Admin recovery</button>}
         {mode === "login" && needsSetup && <button type="button" className="link" onClick={() => setMode("setup")}>First-time setup</button>}
       </p>

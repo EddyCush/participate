@@ -4,48 +4,58 @@ import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
 
 const ROLE_HELP = {
-  admin: "Full control. Always has every permission.",
+  platform_admin: "Full control of the whole platform. Always has every permission.",
+  developer: "Can see everything and act as admin inside any organization.",
+  support: "Can see everything, read-only.",
+  admin: "Full control of the organization. Always has every permission.",
   host: "Runs their own webinars.",
   moderator: "Helps moderate chat and Q&A in any webinar.",
   attendee: "Watches and takes part.",
 };
 
-export default function Users() {
-  const { user, can, loading } = useAuth();
+/** staff=true manages platform staff (layer 1); otherwise the members of one organization (layer 2). */
+export default function Users({ staff = false }) {
+  const { user, can, loading, isPlatform, activeOrg, orgs } = useAuth();
   if (loading) return <p className="muted">Loading…</p>;
-  if (!user) return <Login next="#/admin/users" />;
-  if (!can("users.manage")) return <p className="error">You don't have permission to manage users.</p>;
+  if (!user) return <Login next={staff ? "#/platform/staff" : "#/admin/users"} />;
+  if (staff && !isPlatform) return <p className="error">Only platform staff can see this page.</p>;
+  if (!staff && !isPlatform && !can("users.manage")) return <p className="error">You don't have permission to manage users.</p>;
+  const org = staff ? "platform" : isPlatform ? activeOrg : user.orgId;
+  if (!staff && isPlatform && !orgs.some((o) => o.id === activeOrg)) {
+    return <section><h1>Users and permissions</h1><p className="notice">Choose an organization in the menu at the top to see its users.</p></section>;
+  }
+  const title = staff ? "Platform staff" : `Users and permissions${isPlatform ? ` · ${orgs.find((o) => o.id === activeOrg)?.name}` : ""}`;
   return (
     <section>
-      <div className="bar"><h1>Users and permissions</h1><a className="btn ghost small" href="#/admin">Host console</a></div>
-      <UserList me={user} />
-      <Permissions />
+      <div className="bar"><h1>{title}</h1><a className="btn ghost small" href={staff ? "#/platform" : "#/admin"}>{staff ? "Organizations" : "Host console"}</a></div>
+      <UserList key={org} me={user} org={org} staff={staff} />
+      <Permissions key={`p${org}`} org={org} />
     </section>
   );
 }
 
-function UserList({ me }) {
+function UserList({ me, org, staff }) {
   const [users, setUsers] = useState(null);
-  const [roles, setRoles] = useState(["admin", "host", "moderator", "attendee"]);
+  const [roles, setRoles] = useState(staff ? ["platform_admin", "developer", "support"] : ["admin", "host", "moderator", "attendee"]);
   const [error, setError] = useState("");
-  const [f, setF] = useState({ name: "", email: "", password: "", role: "attendee" });
+  const [f, setF] = useState({ name: "", email: "", password: "", role: staff ? "support" : "attendee" });
 
-  const load = () => api("/api/users").then(setUsers).catch((e) => setError(e.message));
+  const load = () => api("/api/users", { org }).then(setUsers).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
 
   const act = async (fn) => {
     setError("");
     try { await fn(); await load(); } catch (e) { setError(e.message); }
   };
-  const patch = (u, body) => act(() => api(`/api/users/${u.id}`, { method: "PATCH", body }));
+  const patch = (u, body) => act(() => api(`/api/users/${u.id}`, { method: "PATCH", body, org }));
   const resetPw = (u) => {
     const pw = prompt(`New password for ${u.name} (min 10 characters). They will be signed out everywhere.`);
     if (pw) patch(u, { password: pw });
   };
-  const remove = (u) => confirm(`Delete ${u.name}? Their webinars move to you.`) && act(() => api(`/api/users/${u.id}`, { method: "DELETE" }));
+  const remove = (u) => confirm(`Delete ${u.name}? Their webinars move to you.`) && act(() => api(`/api/users/${u.id}`, { method: "DELETE", org }));
   const add = (e) => {
     e.preventDefault();
-    act(async () => { await api("/api/users", { method: "POST", body: f }); setF({ name: "", email: "", password: "", role: "attendee" }); });
+    act(async () => { await api("/api/users", { method: "POST", body: f, org }); setF({ name: "", email: "", password: "", role: staff ? "support" : "attendee" }); });
   };
 
   return (
@@ -83,12 +93,12 @@ function UserList({ me }) {
   );
 }
 
-function Permissions() {
+function Permissions({ org }) {
   const [s, setS] = useState(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => { api("/api/settings").then(setS).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { api("/api/settings", { org }).then(setS).catch((e) => setError(e.message)); }, []);
   if (!s) return error ? <p className="error">{error}</p> : null;
 
   const toggle = (role, perm) => {
@@ -99,7 +109,7 @@ function Permissions() {
   async function save() {
     setError("");
     try {
-      setS(await api("/api/settings", { method: "PUT", body: { rolePermissions: s.rolePermissions, allowSignup: s.allowSignup, allowGuestRegistration: s.allowGuestRegistration } }));
+      setS(await api("/api/settings", { method: "PUT", org, body: { rolePermissions: s.rolePermissions, allowSignup: s.allowSignup, allowGuestRegistration: s.allowGuestRegistration } }));
       setSaved(true);
     } catch (e) {
       setError(e.message);
@@ -109,14 +119,14 @@ function Permissions() {
   return (
     <>
       <h2 className="section">Permission settings</h2>
-      <div className="form wide">
+      {s.scope === "org" && <div className="form wide">
         <label className="check"><input type="checkbox" checked={s.allowSignup} onChange={(e) => { setSaved(false); setS({ ...s, allowSignup: e.target.checked }); }} /> Anyone can create an attendee account</label>
         <label className="check"><input type="checkbox" checked={s.allowGuestRegistration} onChange={(e) => { setSaved(false); setS({ ...s, allowGuestRegistration: e.target.checked }); }} /> Guests can register with just a name and email (no account)</label>
-      </div>
+      </div>}
       <div className="matrix-wrap">
         <table className="matrix">
           <thead>
-            <tr><th>Permission</th>{s.roles.map((r) => <th key={r}>{r}</th>)}</tr>
+            <tr><th>Permission</th>{s.roles.map((r) => <th key={r}>{r.replace("_", " ")}</th>)}</tr>
           </thead>
           <tbody>
             {Object.entries(s.catalog).map(([perm, label]) => (
@@ -124,7 +134,7 @@ function Permissions() {
                 <td>{label}</td>
                 {s.roles.map((r) => (
                   <td key={r} className="c">
-                    <input type="checkbox" checked={s.rolePermissions[r].includes(perm)} disabled={r === "admin"} onChange={() => toggle(r, perm)} aria-label={`${r}: ${label}`} />
+                    <input type="checkbox" checked={s.rolePermissions[r].includes(perm)} disabled={r === "admin" || r === "platform_admin"} onChange={() => toggle(r, perm)} aria-label={`${r}: ${label}`} />
                   </td>
                 ))}
               </tr>
@@ -132,7 +142,7 @@ function Permissions() {
           </tbody>
         </table>
       </div>
-      <p className="hint">Guests who register without an account use the attendee column. The admin role is locked so you can't lock yourself out.</p>
+      <p className="hint">{s.scope === "org" ? "Guests who register without an account use the attendee column. " : ""}The top admin role is locked so you can't lock yourself out.</p>
       {error && <p className="error">{error}</p>}
       <button className="btn" onClick={save}>Save permission settings</button> {saved && <span className="muted">Saved.</span>}
     </>
