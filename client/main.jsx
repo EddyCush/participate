@@ -63,19 +63,15 @@ function Sidebar({ hash, open, onClose }) {
           <button type="button" className={`nav-item nav-parent ${isPlatform ? "" : "first"}`} aria-expanded={orgOpen} onClick={() => setOrgOpen(!orgOpen)}>
             <Icon name="bld" size={17} /><span>Organisation</span><span className={`chev ${orgOpen ? "open" : ""}`} aria-hidden="true">▾</span>
           </button>
-          {orgOpen && (
+          {orgOpen && people && (
             <div className="nav-sub">
-              {staff
-                ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
-                : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
-              {people && (
-                <div className="nav-sub">
-                  <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>
-                  <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>
-                </div>
-              )}
+              <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>
+              <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>
             </div>
           )}
+          {staff
+            ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
+            : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
         </nav>
         <div className="side-foot">
           {user ? (
