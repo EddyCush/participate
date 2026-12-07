@@ -1,7 +1,7 @@
 /**
  * Email via the Resend HTTP API (no dependency). Returns null when not configured,
  * so the rest of the app simply skips email.
- * Env: RESEND_API_KEY, MAIL_FROM (e.g. "Webinars <hello@yourdomain.com>")
+ * Env: RESEND_API_KEY, MAIL_FROM (e.g. "Participate <hello@yourdomain.com>")
  */
 export function createMailer({ apiKey, from, fetchImpl = fetch }) {
   if (!apiKey || !from) return null;

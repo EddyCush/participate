@@ -1,5 +1,5 @@
 {
-  "name": "webinar-system",
+  "name": "participate",
   "version": "1.0.0",
   "private": true,
   "description": "A basic webinar system: Node server + React client",

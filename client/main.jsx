@@ -25,7 +25,7 @@ function Header() {
   const staff = can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
   return (
     <header className="top">
-      <a className="brand" href="#/">Webinars</a>
+      <a className="brand" href="#/">Participate</a>
       <nav>
         {staff && <a href="#/admin">Host console</a>}
         {can("users.manage") && <a href="#/admin/users">Users</a>}

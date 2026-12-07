@@ -1,4 +1,4 @@
-# Webinar System
+# Participate
 
 A basic webinar platform: **Node** (no dependencies, plain `http`) + **React**.
 
