@@ -52,6 +52,7 @@ function Sidebar({ hash, open, onClose }) {
           {isPlatform && (
             <>
               <p className="nav-label first">Platform</p>
+              <NavItem to="#/" icon="list" hash={hash}>Overview</NavItem>
               <NavItem to="#/platform" icon="bld" hash={hash}>Organisations</NavItem>
               <NavItem to="#/platform/staff" icon="shield" hash={hash}>Staff</NavItem>
             </>

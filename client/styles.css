@@ -197,3 +197,10 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
   .scrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(5,5,12,.65); }
 }
 .nav-label.first { margin-top: 4px; }
+
+/* platform overview */
+.search { display: block; margin: 6px 0 4px; }
+.search input { min-height: 52px; font-size: 1rem; padding-left: 18px; border-radius: 16px; }
+.sr { position: absolute; left: -9999px; }
+.org-card { display: grid; gap: 8px; align-content: start; }
+.org-card h3 { margin: 0; }

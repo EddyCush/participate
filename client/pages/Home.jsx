@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import { api, fmtDate } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import PlatformHome from "./PlatformHome.jsx";
 
 export const StatusBadge = ({ status }) => <span className={`badge ${status}`}>{status === "live" ? "● Live now" : status}</span>;
 
+/** Platform staff get an overview of every organisation; everyone else sees the public webinar list. */
 export default function Home({ orgSlug }) {
+  const { isPlatform } = useAuth();
+  return isPlatform && !orgSlug ? <PlatformHome /> : <PublicHome orgSlug={orgSlug} />;
+}
+
+function PublicHome({ orgSlug }) {
   const { orgs, isPlatform, activeOrg } = useAuth();
   const chosen = isPlatform && activeOrg ? orgs.find((o) => o.id === activeOrg)?.slug : "";
   const slug = orgSlug || chosen || "";
