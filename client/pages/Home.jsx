@@ -21,8 +21,8 @@ export default function Home({ orgSlug }) {
 
   return (
     <section>
-      <h1>{orgSlug ? orgs.find((o) => o.slug === orgSlug)?.name || "Organization" : "Upcoming webinars"}</h1>
-      {orgSlug && <p><a href="#/">← All organizations</a></p>}
+      <h1>{orgSlug ? orgs.find((o) => o.slug === orgSlug)?.name || "Organisation" : "Upcoming webinars"}</h1>
+      {orgSlug && <p><a href="#/">← All organisations</a></p>}
       {upcoming.length === 0 && <p className="muted">Nothing scheduled yet. Check back soon.</p>}
       <div className="grid">
         {upcoming.map((w) => (

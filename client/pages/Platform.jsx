@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
 
-/** Layer 1 view: every organization on the platform, with a way to create one and to step inside it. */
+/** Layer 1 view: every organisation on the platform, with a way to create one and to step inside it. */
 export default function Platform() {
   const { user, can, loading, isPlatform, chooseOrg, refresh } = useAuth();
   const [orgs, setOrgs] = useState(null);
@@ -30,7 +30,7 @@ export default function Platform() {
   };
   const toggle = (o) => act(() => api(`/api/platform/orgs/${o.id}`, { method: "PATCH", body: { disabled: !o.disabled }, org: "all" }));
   const rename = (o) => {
-    const name = prompt("Organization name", o.name);
+    const name = prompt("Organisation name", o.name);
     if (name) act(() => api(`/api/platform/orgs/${o.id}`, { method: "PATCH", body: { name }, org: "all" }));
   };
   const open = (o, to) => { chooseOrg(o.id); location.hash = to; };
@@ -39,18 +39,18 @@ export default function Platform() {
 
   return (
     <section>
-      <div className="bar"><h1>Organizations</h1><a className="btn ghost small" href="#/platform/staff">Platform staff</a></div>
+      <div className="bar"><h1>Organisations</h1><a className="btn ghost small" href="#/platform/staff">Platform staff</a></div>
       {error && <p className="error">{error}</p>}
       {orgs && (
         <ul className="stats">
-          <li><b>{orgs.length}</b> organizations</li>
+          <li><b>{orgs.length}</b> organisations</li>
           <li><b>{totals.users}</b> users</li>
           <li><b>{totals.webinars}</b> webinars</li>
           <li><b>{totals.live}</b> live now</li>
           <li><b>{totals.registrations}</b> registrations</li>
         </ul>
       )}
-      {!orgs ? <p className="muted">Loading…</p> : orgs.length === 0 ? <p className="muted">No organizations yet. Create the first one below.</p> : (
+      {!orgs ? <p className="muted">Loading…</p> : orgs.length === 0 ? <p className="muted">No organisations yet. Create the first one below.</p> : (
         <ul className="admin-list">
           {orgs.map((o) => (
             <li key={o.id} className="card row-card">
@@ -72,14 +72,14 @@ export default function Platform() {
       )}
       {canManage && (
         <form className="form" onSubmit={create}>
-          <h2>Create an organization</h2>
-          <label>Organization name<input value={f.name} onChange={set("name")} required maxLength={80} /></label>
+          <h2>Create an organisation</h2>
+          <label>Organisation name<input value={f.name} onChange={set("name")} required maxLength={80} /></label>
           <label>Web address<input value={f.slug} onChange={set("slug")} maxLength={40} placeholder="optional, e.g. acme" /><span className="hint">Used in the public page link. Leave blank to use the name.</span></label>
           <p className="hint">Its first administrator, who will then manage their own users, roles and webinars:</p>
           <label>Admin name<input value={f.adminName} onChange={set("adminName")} required maxLength={80} /></label>
           <label>Admin email<input type="email" value={f.adminEmail} onChange={set("adminEmail")} required /></label>
           <label>Temporary password<input type="password" value={f.adminPassword} onChange={set("adminPassword")} required minLength={10} autoComplete="new-password" /><span className="hint">At least 10 characters. They can change it in Account.</span></label>
-          <button className="btn">Create organization</button>
+          <button className="btn">Create organisation</button>
         </form>
       )}
     </section>

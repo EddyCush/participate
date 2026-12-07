@@ -49,11 +49,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const orgOf = (id) => db.orgs.find((o) => o.id === id);
 
   // One-off upgrade from the single-tenant layout: every existing admin becomes platform staff, and everyone
-  // and everything else moves into a "Default organization".
+  // and everything else moves into a "Default organisation".
   if (!db.schema) {
     const legacy = db.users.some((u) => u.role !== "admin") || db.webinars.length > 0;
     if (legacy) {
-      const org = { id: randomUUID().slice(0, 8), name: "Default organization", slug: "default", disabled: false, createdAt: new Date().toISOString(), settings: normaliseSettings(db.settings) };
+      const org = { id: randomUUID().slice(0, 8), name: "Default organisation", slug: "default", disabled: false, createdAt: new Date().toISOString(), settings: normaliseSettings(db.settings) };
       db.orgs.push(org);
       for (const u of db.users) if (u.role !== "admin") u.orgId = org.id;
       for (const w of db.webinars) w.orgId ||= org.id;
@@ -73,7 +73,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (!hasPlat(user, p)) throw new HttpError(403, "You don't have permission to do that");
   };
   const ATTENDEE_PERMS = ["chat.post", "questions.ask", "questions.vote"];
-  /** Effective organization-level permissions of a user inside one organization. */
+  /** Effective organisation-level permissions of a user inside one organisation. */
   const permsOf = (user, orgId) => {
     const attendee = () => new Set(orgSettings(orgId).rolePermissions.attendee);
     if (!user) return attendee();
@@ -83,7 +83,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (pp.has("platform.view_all")) return new Set(["registrants.view", ...ATTENDEE_PERMS]); // read-only
       return attendee();
     }
-    if (user.orgId !== orgId) return attendee(); // members of another organization are just visitors here
+    if (user.orgId !== orgId) return attendee(); // members of another organisation are just visitors here
     return new Set(orgSettings(orgId).rolePermissions[user.role] || []);
   };
   const has = (user, p, orgId) => permsOf(user, orgId).has(p);
@@ -101,19 +101,19 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const publicOrg = (o) => ({ id: o.id, name: o.name, slug: o.slug, allowSignup: orgSettings(o.id).allowSignup, allowGuestRegistration: orgSettings(o.id).allowGuestRegistration });
   const activeOrgs = () => db.orgs.filter((o) => !o.disabled);
 
-  /** The organization a staff request is about. Org users are pinned to their own; platform staff pick one with the X-Org header. */
+  /** The organisation a staff request is about. Org users are pinned to their own; platform staff pick one with the X-Org header. */
   const ctxOrg = (req, { required = false } = {}) => {
     const u = req.user;
     if (!isPlatformRole(u.role)) return u.orgId;
     const h = String(req.headers["x-org"] || "");
     if (!h || h === "all" || h === "platform") {
-      if (required) throw new HttpError(400, "Choose an organization first");
+      if (required) throw new HttpError(400, "Choose an organisation first");
       return null;
     }
-    if (!orgOf(h)) throw new HttpError(404, "Organization not found");
+    if (!orgOf(h)) throw new HttpError(404, "Organisation not found");
     return h;
   };
-  /** Which group of accounts a user-management request is about: one organization's members, or platform staff. */
+  /** Which group of accounts a user-management request is about: one organisation's members, or platform staff. */
   const userScope = (req, write) => {
     const u = req.user;
     if (!u) throw new HttpError(401, "Please sign in");
@@ -123,7 +123,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       return { orgId: null };
     }
     const orgId = isPlatformRole(u.role) ? h : u.orgId;
-    if (!orgOf(orgId)) throw new HttpError(404, "Organization not found");
+    if (!orgOf(orgId)) throw new HttpError(404, "Organisation not found");
     if (isPlatformRole(u.role)) needPlat(u, write ? "platform.manage_orgs" : "platform.view_all");
     else need(u, "users.manage", orgId);
     return { orgId };
@@ -433,8 +433,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (m === "POST" && path === "/api/auth/signup") {
       const b = await readBody(req);
       const org = orgOf(String(b.orgId ?? ""));
-      if (!org || org.disabled) throw new HttpError(400, "Please choose an organization");
-      if (!orgSettings(org.id).allowSignup) throw new HttpError(403, "Sign-ups are turned off for this organization");
+      if (!org || org.disabled) throw new HttpError(400, "Please choose an organisation");
+      if (!orgSettings(org.id).allowSignup) throw new HttpError(403, "Sign-ups are turned off for this organisation");
       const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: "attendee", orgId: org.id });
       startSession(req, res, u);
       return send(res, 201, { user: publicUser(u) });
@@ -477,7 +477,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       return send(res, 200, { user: publicUser(req.user) });
     }
 
-    // ----- user management (one organization's members, or platform staff) -----
+    // ----- user management (one organisation's members, or platform staff) -----
     if (path === "/api/users" || path.startsWith("/api/users/") || path === "/api/settings") {
       const scope = userScope(req, m !== "GET");
 
@@ -534,7 +534,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
     }
 
-    // ----- organizations (layer 2) -----
+    // ----- organisations (layer 2) -----
     if (m === "GET" && path === "/api/orgs") return send(res, 200, activeOrgs().map(publicOrg));
 
     if (path === "/api/platform/orgs" || path.startsWith("/api/platform/orgs/")) {
@@ -555,10 +555,10 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (m === "POST" && path === "/api/platform/orgs") {
         const b = await readBody(req);
         const name = clip(b.name, 80);
-        if (!name) throw new HttpError(400, "Organization name is required");
+        if (!name) throw new HttpError(400, "Organisation name is required");
         let slug = slugify(b.slug || name);
         if (!slug) throw new HttpError(400, "Please use letters or numbers in the name");
-        if (db.orgs.some((o) => o.slug === slug)) throw new HttpError(409, "That organization address is already taken");
+        if (db.orgs.some((o) => o.slug === slug)) throw new HttpError(409, "That organisation address is already taken");
         const adminName = checkName(b.adminName), adminEmail = checkEmail(b.adminEmail), adminPassword = checkPassword(b.adminPassword);
         if (db.users.some((u) => u.email === adminEmail)) throw new HttpError(409, "An account with that email already exists");
         const org = { id: randomUUID().slice(0, 8), name, slug, disabled: false, createdAt: new Date().toISOString(), settings: normaliseSettings({}) };
@@ -569,7 +569,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
       if ((p = path.match(/^\/api\/platform\/orgs\/([\w-]+)$/)) && m === "PATCH") {
         const org = orgOf(p[1]);
-        if (!org) throw new HttpError(404, "Organization not found");
+        if (!org) throw new HttpError(404, "Organisation not found");
         const b = await readBody(req);
         if (b.name !== undefined) org.name = clip(b.name, 80) || org.name;
         if (b.disabled !== undefined) {

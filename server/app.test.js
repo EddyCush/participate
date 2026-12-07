@@ -69,7 +69,7 @@ test("first-run setup creates the admin, then locks", async () => {
   assert.ok(me.permissions.includes("platform.manage_staff"));
   assert.equal((await newClient().call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "B", email: "b@example.com", password: PW } })).status, 409);
 
-  // layer 2: the platform creates an organization and its first admin
+  // layer 2: the platform creates an organisation and its first admin
   const org = await admin.call("/api/platform/orgs", { method: "POST", body: { name: "Acme Corp", adminName: "Olga", adminEmail: "olga@acme.test", adminPassword: PW } });
   assert.equal(org.status, 201, org.text);
   assert.equal(org.json.slug, "acme-corp");
@@ -188,7 +188,7 @@ test("guest registration and sign-up switches", async () => {
   const r = await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW, orgId: ORG.id } });
   assert.equal(r.status, 201);
   assert.equal(r.json.user.orgId, ORG.id);
-  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "Z", email: "z@example.com", password: PW } })).status, 400, "an organization is required");
+  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "Z", email: "z@example.com", password: PW } })).status, 400, "an organisation is required");
   assert.equal(r.json.user.role, "attendee", "self-signup never grants more than attendee");
   assert.equal((await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW, orgId: ORG.id } })).status, 409);
 });
@@ -263,7 +263,7 @@ test("full webinar flow: guests, SSE, CSV, end", async () => {
   assert.equal((await g.call(`/api/webinars/${w.id}`)).status, 404);
 });
 
-test("layers: organizations are isolated from each other, platform staff see everything", async () => {
+test("layers: organisations are isolated from each other, platform staff see everything", async () => {
   const beta = (await admin.call("/api/platform/orgs", { method: "POST", body: { name: "Beta Ltd", adminName: "Bea", adminEmail: "bea@beta.test", adminPassword: PW } })).json;
   const ba = newClient();
   await ba.call("/api/auth/login", { method: "POST", body: { email: "bea@beta.test", password: PW } });
@@ -288,7 +288,7 @@ test("layers: organizations are isolated from each other, platform staff see eve
 
   // layer 1: platform staff
   const all = (await admin.call("/api/admin/webinars", { headers: { "X-Org": "all" } })).json;
-  assert.ok(all.some((x) => x.id === w.id), "platform admin sees every organization's webinars");
+  assert.ok(all.some((x) => x.id === w.id), "platform admin sees every organisation's webinars");
   assert.ok((await admin.call("/api/users", { headers: { "X-Org": ORG.id } })).json.some((u) => u.id === acmeHost.id));
   assert.equal((await admin.call("/api/admin/webinars", { method: "POST", body: { title: "x", startsAt: "2030-01-01T10:00:00Z" } })).status, 400, "must choose an org");
   assert.equal((await admin.call("/api/admin/webinars", { method: "POST", headers: { "X-Org": beta.id }, body: { title: "By staff", startsAt: "2030-01-01T10:00:00Z" } })).status, 201);
@@ -316,7 +316,7 @@ test("layers: organizations are isolated from each other, platform staff see eve
   assert.equal((await developer.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 200, "developers can act inside any org");
   assert.equal((await developer.call("/api/users", { method: "POST", headers: { "X-Org": "platform" }, body: { name: "x", email: "x@x.test", password: PW, role: "support" } })).status, 403, "but can't manage staff");
 
-  // disabling an organization signs its people out and hides its webinars
+  // disabling an organisation signs its people out and hides its webinars
   assert.equal((await admin.call(`/api/platform/orgs/${beta.id}`, { method: "PATCH", body: { disabled: true } })).status, 200);
   assert.equal((await ba.call("/api/auth/me")).json.user, null);
   assert.equal((await ba.call("/api/auth/login", { method: "POST", body: { email: "bea@beta.test", password: PW } })).status, 401);
@@ -329,7 +329,7 @@ test("layers: organizations are isolated from each other, platform staff see eve
   assert.equal((await admin.call(`/api/users/${me.id}`, { method: "DELETE", headers: { "X-Org": "platform" } })).status, 400);
 });
 
-test("an existing single-tenant database is upgraded into a default organization", async () => {
+test("an existing single-tenant database is upgraded into a default organisation", async () => {
   const st = new Store(null);
   st.data.users = [
     { id: "u1", name: "Old Admin", email: "old@x.test", role: "admin", passHash: "s1$a$b", disabled: false },

@@ -16,12 +16,12 @@ export const PERMISSIONS = {
   "questions.vote": "Upvote questions",
   "users.manage": "Manage users, roles and permission settings",
 };
-export const ROLES = ["admin", "host", "moderator", "attendee"]; // roles inside an organization
+export const ROLES = ["admin", "host", "moderator", "attendee"]; // roles inside an organisation
 
-// Layer 1: platform staff (system developers). Their permissions apply across every organization.
+// Layer 1: platform staff (system developers). Their permissions apply across every organisation.
 export const PLATFORM_PERMISSIONS = {
-  "platform.view_all": "See every organization, user, webinar and registrant",
-  "platform.manage_orgs": "Create and edit organizations, and act as admin inside any of them",
+  "platform.view_all": "See every organisation, user, webinar and registrant",
+  "platform.manage_orgs": "Create and edit organisations, and act as admin inside any of them",
   "platform.manage_staff": "Manage platform staff accounts and platform permission settings",
 };
 export const PLATFORM_ROLES = ["platform_admin", "developer", "support"];

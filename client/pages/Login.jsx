@@ -35,7 +35,7 @@ export default function Login({ next = "#/" }) {
   return (
     <form className="form narrow" onSubmit={submit}>
       <h1>{titles[mode]}</h1>
-      {mode === "signup" && <label>Organization<select value={orgId} onChange={(e) => setOrgId(e.target.value)} required>{signupOrgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+      {mode === "signup" && <label>Organisation<select value={orgId} onChange={(e) => setOrgId(e.target.value)} required>{signupOrgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
       {mode === "setup" && <p className="hint">No accounts exist yet. Enter the server's <code>ADMIN_TOKEN</code> to prove you own it, then choose your own platform admin login.</p>}
       {mode === "recover" && <p className="hint">Enter the server's <code>ADMIN_TOKEN</code> and the email of a platform admin account to set a new password.</p>}
       {needsName && <label>Name<input value={f.name} onChange={set("name")} required maxLength={80} autoComplete="name" /></label>}

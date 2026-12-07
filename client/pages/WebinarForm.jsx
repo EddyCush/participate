@@ -50,7 +50,7 @@ export default function WebinarForm({ initial, onSaved, onCancel }) {
 
   return (
     <form className={editing ? "wform" : "form wide wform"} onSubmit={submit} style={accent ? { "--accent": accent } : undefined}>
-      <h2>{editing ? `Customize: ${initial.title}` : "Schedule a webinar"}</h2>
+      <h2>{editing ? `Customise: ${initial.title}` : "Schedule a webinar"}</h2>
 
       <fieldset>
         <legend>Basics</legend>

@@ -64,9 +64,9 @@ function Console({ canCreate }) {
       {error && <p className="error">{error}</p>}
 
       {canCreate && inOrg && <WebinarForm onSaved={load} />}
-      {canCreate && !inOrg && <p className="notice">Choose an organization in the menu at the top to schedule a webinar for it.</p>}
+      {canCreate && !inOrg && <p className="notice">Choose an organisation in the menu at the top to schedule a webinar for it.</p>}
 
-      <h2 className="section">{isPlatform ? (inOrg ? "Webinars in this organization" : "Webinars in every organization") : "Your webinars"}</h2>
+      <h2 className="section">{isPlatform ? (inOrg ? "Webinars in this organisation" : "Webinars in every organisation") : "Your webinars"}</h2>
       {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars yet.</p> : (
         <ul className="admin-list">
           {list.map((w) => (
@@ -85,7 +85,7 @@ function Console({ canCreate }) {
                 <a className="btn small ghost" href={`#/room/${w.id}`}>Open room</a>
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => showRegistrants(w)}>Registrants</button>}
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => downloadCsv(w)}>CSV</button>}
-                {manage && <button className="btn small ghost" onClick={() => setEditing(w)}>Customize</button>}
+                {manage && <button className="btn small ghost" onClick={() => setEditing(w)}>Customise</button>}
                 {manage && <button className="btn small ghost" onClick={() => remove(w)}>Delete</button>}
               </div>
             </li>

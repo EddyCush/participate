@@ -14,7 +14,7 @@ export { safeStorage as storage };
 /** Guest attendees keep a per-webinar token in this browser (signed-in users don't need one). */
 export const attendeeToken = (id) => safeStorage.get(`attendee:${id}`);
 
-/** Platform staff choose which organization they are working in; it is sent with every request (org users are pinned server-side). */
+/** Platform staff choose which organisation they are working in; it is sent with every request (org users are pinned server-side). */
 let currentOrg = safeStorage.get("org") || "";
 export const getOrg = () => currentOrg;
 export const setOrg = (id) => {
@@ -43,4 +43,4 @@ export async function api(path, { method = "GET", body, token, org } = {}) {
 }
 
 export const fmtDate = (iso) =>
-  new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

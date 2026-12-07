@@ -29,13 +29,13 @@ function Header() {
       <a className="brand" href="#/">Participate</a>
       <nav>
         {isPlatform && (
-          <select className="org-switch" value={activeOrg} onChange={(e) => chooseOrg(e.target.value)} aria-label="Working in organization">
-            <option value="">All organizations</option>
+          <select className="org-switch" value={activeOrg} onChange={(e) => chooseOrg(e.target.value)} aria-label="Working in organisation">
+            <option value="">All organisations</option>
             {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         )}
         {!isPlatform && user?.orgName && <span className="org-chip">{user.orgName}</span>}
-        {isPlatform && <a href="#/platform">Organizations</a>}
+        {isPlatform && <a href="#/platform">Organisations</a>}
         {staff && <a href="#/admin">Host console</a>}
         {!isPlatform && can("users.manage") && <a href="#/admin/users">Users</a>}
         {user ? <a href="#/account">{user.name}</a> : <a href="#/login">Sign in</a>}

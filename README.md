@@ -59,8 +59,8 @@ Any Docker host works too: `docker build -t webinar . && docker run -p 3000:3000
 
 ## Layers
 
-1. **Platform staff** (system developers): roles `platform_admin`, `developer`, `support`, each with editable permissions. They see every organization, user and webinar. Developers can also act as admin inside any organization; support is read-only.
-2. **Organizations** (customers): each has its own users, roles and permission settings, sign-up switches and public page (`#/o/<address>`). One organization can never see another's data.
-3. **Webinars** belong to an organization and are created by its hosts and admins.
+1. **Platform staff** (system developers): roles `platform_admin`, `developer`, `support`, each with editable permissions. They see every organisation, user and webinar. Developers can also act as admin inside any organisation; support is read-only.
+2. **Organisations** (customers): each has its own users, roles and permission settings, sign-up switches and public page (`#/o/<address>`). One organisation can never see another's data.
+3. **Webinars** belong to an organisation and are created by its hosts and admins.
 
-Platform staff create organizations (and each one's first admin) from the Organizations page. An older single-organization database is upgraded automatically on first start: existing admins become platform admins, and everyone else plus all webinars move into a "Default organization".
+Platform staff create organisations (and each one's first admin) from the Organisations page. An older single-organisation database is upgraded automatically on first start: existing admins become platform admins, and everyone else plus all webinars move into a "Default organisation".

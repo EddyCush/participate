@@ -5,15 +5,15 @@ import Login from "./Login.jsx";
 
 const ROLE_HELP = {
   platform_admin: "Full control of the whole platform. Always has every permission.",
-  developer: "Can see everything and act as admin inside any organization.",
+  developer: "Can see everything and act as admin inside any organisation.",
   support: "Can see everything, read-only.",
-  admin: "Full control of the organization. Always has every permission.",
+  admin: "Full control of the organisation. Always has every permission.",
   host: "Runs their own webinars.",
   moderator: "Helps moderate chat and Q&A in any webinar.",
   attendee: "Watches and takes part.",
 };
 
-/** staff=true manages platform staff (layer 1); otherwise the members of one organization (layer 2). */
+/** staff=true manages platform staff (layer 1); otherwise the members of one organisation (layer 2). */
 export default function Users({ staff = false }) {
   const { user, can, loading, isPlatform, activeOrg, orgs } = useAuth();
   if (loading) return <p className="muted">Loading…</p>;
@@ -22,12 +22,12 @@ export default function Users({ staff = false }) {
   if (!staff && !isPlatform && !can("users.manage")) return <p className="error">You don't have permission to manage users.</p>;
   const org = staff ? "platform" : isPlatform ? activeOrg : user.orgId;
   if (!staff && isPlatform && !orgs.some((o) => o.id === activeOrg)) {
-    return <section><h1>Users and permissions</h1><p className="notice">Choose an organization in the menu at the top to see its users.</p></section>;
+    return <section><h1>Users and permissions</h1><p className="notice">Choose an organisation in the menu at the top to see its users.</p></section>;
   }
   const title = staff ? "Platform staff" : `Users and permissions${isPlatform ? ` · ${orgs.find((o) => o.id === activeOrg)?.name}` : ""}`;
   return (
     <section>
-      <div className="bar"><h1>{title}</h1><a className="btn ghost small" href={staff ? "#/platform" : "#/admin"}>{staff ? "Organizations" : "Host console"}</a></div>
+      <div className="bar"><h1>{title}</h1><a className="btn ghost small" href={staff ? "#/platform" : "#/admin"}>{staff ? "Organisations" : "Host console"}</a></div>
       <UserList key={org} me={user} org={org} staff={staff} />
       <Permissions key={`p${org}`} org={org} />
     </section>
