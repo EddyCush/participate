@@ -232,3 +232,6 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .regq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .regq-row input:not([type=checkbox]) { flex: 1 1 220px; }
 .show-card h3 { margin: 4px 0; }
+
+.event-switch { display: grid; gap: 4px; margin: 10px 4px 2px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.event-switch select { width: 100%; text-transform: none; letter-spacing: 0; font-size: .9rem; }

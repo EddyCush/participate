@@ -7,7 +7,7 @@ export const eventDates = (e) => (e.startsOn && e.endsOn && e.endsOn !== e.start
 
 /** Layer 3: the events inside the chosen organisation. Each event holds its own webinars. */
 export default function Events() {
-  const { can, isPlatform, activeOrg, orgs, chooseOrg } = useAuth();
+  const { can, isPlatform, activeOrg, orgs, chooseOrg, reloadEvents, activeEvent } = useAuth();
   const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
   const orgName = orgs.find((o) => o.id === activeOrg)?.name;
   const canManage = can("events.manage");
@@ -20,6 +20,7 @@ export default function Events() {
     try {
       const [ev, ws] = await Promise.all([api("/api/admin/events"), api("/api/admin/webinars")]);
       setList(ev);
+      reloadEvents();
       setLoose(ws.filter((w) => !w.eventId).length);
     } catch (e) {
       setError(e.message);
@@ -48,7 +49,7 @@ export default function Events() {
           <div className="grid">
             {list.map((e) => (
               <div key={e.id} className="card org-card">
-                <h3>{e.name} {e.live > 0 && <span className="badge live">{e.live} live</span>}</h3>
+                <h3>{e.name} {e.id === activeEvent && <span className="badge">Selected</span>} {e.live > 0 && <span className="badge live">{e.live} live</span>}</h3>
                 {isPlatform && <p className="org-tag" style={{ margin: 0 }}>{e.orgName}</p>}
                 <p className="muted small">{[eventDates(e), `${e.webinars} webinar${e.webinars === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</p>
                 {e.description && <p className="clamp small">{e.description}</p>}

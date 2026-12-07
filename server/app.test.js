@@ -524,3 +524,13 @@ test("registration questions are stored per webinar", async () => {
   assert.match(csv.text, /Company/);
   assert.match(csv.text, /Initech/);
 });
+
+test("event filter limits webinars and registrations", async () => {
+  const ev = await oa.call("/api/admin/events", { method: "POST", body: { name: "Only this" } });
+  assert.equal(ev.status, 201, ev.text);
+  const list = await oa.call(`/api/admin/webinars?event=${ev.json.id}`);
+  assert.equal(list.json.length, 0);
+  const reg = await oa.call(`/api/admin/registrations?event=${ev.json.id}`);
+  assert.equal(reg.json.rows.length, 0);
+  assert.equal(reg.json.webinars.length, 0);
+});

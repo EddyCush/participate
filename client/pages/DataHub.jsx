@@ -12,35 +12,45 @@ const cell = (v) => {
 
 /** Data Hub: the registration information captured for each show (webinar), stored and viewed per show. */
 export default function DataHub({ webinarId }) {
-  const { user, can, loading, isPlatform, activeOrg, orgs } = useAuth();
+  const { user, can, loading, isPlatform, activeOrg, orgs, events, activeEvent, chooseEvent } = useAuth();
   const [data, setData] = useState(null);
-  const [events, setEvents] = useState([]);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
-  const [eventId, setEventId] = useState("");
 
   useEffect(() => {
     if (!user) return;
     setData(null);
-    Promise.all([api("/api/admin/registrations"), api("/api/admin/events").catch(() => [])])
-      .then(([d, ev]) => { setData(d); setEvents(ev); setEventId(""); })
-      .catch((e) => setError(e.message));
-  }, [user, activeOrg]);
+    if (!activeEvent) return;
+    api(`/api/admin/registrations?event=${encodeURIComponent(activeEvent)}`).then(setData).catch((e) => setError(e.message));
+  }, [user, activeOrg, activeEvent]);
 
   if (loading) return <p className="muted">Loading…</p>;
   if (!user) return <Login next={webinarId ? `#/admin/data/${webinarId}` : "#/admin/data"} />;
   if (!isPlatform && !can("registrants.view")) return <p className="error">You don't have permission to view registration data.</p>;
+  const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
+  if (!inOrg) return <section><h1>Data Hub</h1><p className="notice">Choose an organisation in the menu on the left first.</p></section>;
+  if (!activeEvent) {
+    return (
+      <section>
+        <h1>Data Hub</h1>
+        <p className="notice">Registration data is kept per event. Choose an event to see its shows.</p>
+        {events.length === 0 ? <p className="muted">No events yet. <a href="#/admin">Create one first.</a></p> : (
+          <ul className="admin-list">{events.map((e) => <li key={e.id} className="card row-card"><div><h3>{e.name}</h3></div><div className="btns"><button className="btn small" onClick={() => chooseEvent(e.id)}>Select</button></div></li>)}</ul>
+        )}
+      </section>
+    );
+  }
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Loading…</p>;
 
   const orgName = orgs.find((o) => o.id === activeOrg)?.name;
-  const suffix = isPlatform ? ` · ${orgName || "all organisations"}` : "";
+  const suffix = ` · ${events.find((e) => e.id === activeEvent)?.name || ""}${isPlatform && orgName ? ` (${orgName})` : ""}`;
   return webinarId
     ? <Show data={data} webinarId={webinarId} />
-    : <Shows data={data} events={events} q={q} setQ={setQ} eventId={eventId} setEventId={setEventId} suffix={suffix} />;
+    : <Shows data={data} q={q} setQ={setQ} suffix={suffix} />;
 }
 
-function Shows({ data, events, q, setQ, eventId, setEventId, suffix }) {
+function Shows({ data, q, setQ, suffix }) {
   const stats = useMemo(() => {
     const m = new Map();
     for (const r of data.rows) {
@@ -53,9 +63,8 @@ function Shows({ data, events, q, setQ, eventId, setEventId, suffix }) {
   }, [data]);
   const t = q.trim().toLowerCase();
   const shows = data.webinars
-    .filter((w) => (!eventId || w.eventId === eventId) && (!t || w.title.toLowerCase().includes(t)))
+    .filter((w) => (!t || w.title.toLowerCase().includes(t)))
     .sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt));
-  const evName = (id) => events.find((e) => e.id === id)?.name;
   const unique = new Set(data.rows.map((r) => r.email.toLowerCase())).size;
 
   return (
@@ -69,7 +78,6 @@ function Shows({ data, events, q, setQ, eventId, setEventId, suffix }) {
       </ul>
       <div className="filters">
         <input type="search" placeholder="Search shows…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={eventId} onChange={(e) => setEventId(e.target.value)}><option value="">All events</option>{events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
       </div>
       {shows.length === 0 ? <p className="muted">No shows yet. Registration data appears here once a webinar is created.</p> : (
         <ul className="admin-list">
@@ -80,7 +88,7 @@ function Shows({ data, events, q, setQ, eventId, setEventId, suffix }) {
                 <div>
                   <StatusBadge status={w.status} />
                   <h3>{w.title}</h3>
-                  <p className="muted">{[evName(w.eventId), fmtDate(w.startsAt)].filter(Boolean).join(" · ")}</p>
+                  <p className="muted">{fmtDate(w.startsAt)}</p>
                   <p className="muted small">{s ? `${s.count} registered · latest ${fmtDate(s.last)}` : "No registrations yet"}{w.regFields.length ? ` · ${w.regFields.length} extra question${w.regFields.length > 1 ? "s" : ""}` : ""}</p>
                 </div>
                 <div className="btns"><a className="btn small" href={`#/admin/data/${w.id}`}>Open data</a></div>

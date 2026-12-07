@@ -851,14 +851,16 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
 
       if (m === "GET" && path === "/api/admin/webinars") {
         const orgId = ctxOrg(req);
-        const list = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && canSee(req.user, w));
+        const evq = url.searchParams.get("event");
+        const list = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && (!evq || w.eventId === evq) && canSee(req.user, w));
         return send(res, 200, list.map((w) => ({ ...publicWebinar(w), registered: regCount(w), streamUrl: w.streamUrl, ownerId: w.ownerId })).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)));
       }
 
       // Data Hub: every registration across the webinars this person may see.
       if (m === "GET" && path === "/api/admin/registrations") {
         const orgId = ctxOrg(req);
-        const ws = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && canSee(req.user, w) && has(req.user, "registrants.view", w.orgId));
+        const evq = url.searchParams.get("event");
+        const ws = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && (!evq || w.eventId === evq) && canSee(req.user, w) && has(req.user, "registrants.view", w.orgId));
         const byId = new Map(ws.map((w) => [w.id, w]));
         const rows = db.registrations.filter((r) => byId.has(r.webinarId)).map((r) => {
           const w = byId.get(r.webinarId);

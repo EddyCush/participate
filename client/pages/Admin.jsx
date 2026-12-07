@@ -24,7 +24,7 @@ export default function Admin({ eventId }) {
 }
 
 function Console({ canCreate, eventId }) {
-  const { can, isPlatform, activeOrg, orgs, chooseOrg } = useAuth();
+  const { can, isPlatform, activeOrg, orgs, chooseOrg, activeEvent, chooseEvent } = useAuth();
   const manage = can("webinars.manage_own") || can("webinars.manage_all");
   const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
   const [events, setEvents] = useState([]);
@@ -33,15 +33,13 @@ function Console({ canCreate, eventId }) {
   const [registrants, setRegistrants] = useState(null);
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
-  const event = events.find((e) => e.id === eventId);
   const loose = eventId === "none";
   const all = eventId === "all";
-  const store = { get: () => { try { return sessionStorage.getItem("participate.event") || ""; } catch { return ""; } }, set: (v) => { try { sessionStorage.setItem("participate.event", v); } catch { /* ignore */ } } };
-  const [pick, setPick] = useState(store.get);
-  const picked = all && events.some((e) => e.id === pick) ? pick : "";
-  useEffect(() => { if (!all && eventId && eventId !== "none") { store.set(eventId); setPick(eventId); } }, [eventId]);
+  const event = events.find((e) => e.id === eventId);
+  const picked = all ? activeEvent : "";
+  useEffect(() => { if (!all && eventId && eventId !== "none") chooseEvent(eventId); }, [eventId]);
 
-  const load = () => Promise.all([api("/api/admin/webinars"), api("/api/admin/events")]).then(([ws, evs]) => { setEvents(evs); setList(ws.filter((w) => (all ? (picked ? w.eventId === picked : true) : loose ? !w.eventId : w.eventId === eventId))); }).catch((e) => setError(e.message));
+  const load = () => Promise.all([api(all ? `/api/admin/webinars?event=${encodeURIComponent(picked || "none-selected")}` : "/api/admin/webinars"), api("/api/admin/events")]).then(([ws, evs]) => { setEvents(evs); setList(ws.filter((w) => (all ? w.eventId === picked : loose ? !w.eventId : w.eventId === eventId))); }).catch((e) => setError(e.message));
   useEffect(() => { setList(null); load(); }, [activeOrg, picked]);
 
   const act = async (fn) => {
@@ -75,6 +73,18 @@ function Console({ canCreate, eventId }) {
     );
   }
 
+  if (all && inOrg && !picked) {
+    return (
+      <section>
+        <h1>Webinars</h1>
+        <p className="notice">Webinars live inside an event. Choose an event to see and create its webinars.</p>
+        {events.length === 0 ? <p className="muted">No events yet. <a href="#/admin">Create one first.</a></p> : (
+          <ul className="admin-list">{events.map((e) => <li key={e.id} className="card row-card"><div><h3>{e.name}</h3><p className="muted small">{eventDates(e)}</p></div><div className="btns"><button className="btn small" onClick={() => chooseEvent(e.id)}>Select</button></div></li>)}</ul>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section>
       <div className="bar">
@@ -85,14 +95,6 @@ function Console({ canCreate, eventId }) {
         </div>
         {canCreate && (inOrg ? <button className="btn" onClick={() => setCreating((v) => !v)}>{creating ? "Close" : "+ Create webinar"}</button> : <select className="org-switch" value="" onChange={(e) => e.target.value && chooseOrg(e.target.value)} aria-label="Choose an organisation"><option value="">Choose organisation to create a webinar in…</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>)}
       </div>
-      {all && inOrg && (
-        <label className="inline-pick">Event
-          <select value={picked} onChange={(e) => { store.set(e.target.value); setPick(e.target.value); }}>
-            <option value="">All events</option>
-            {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
-        </label>
-      )}
       {event?.description && <p className="desc">{event.description}</p>}
       {error && <p className="error">{error}</p>}
 
