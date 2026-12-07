@@ -85,7 +85,7 @@ function Sidebar({ hash, open, onClose }) {
               )}
             </>
           ) : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
-          {hub && <NavItem to="#/admin/data" icon="data" hash={hash}>Data Hub</NavItem>}
+          {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
         </nav>
         <div className="side-foot">
           {user ? (
@@ -120,7 +120,7 @@ function App() {
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
   else if (parts[0] === "platform") page = <Platform />;
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
-  else if (parts[0] === "admin" && parts[1] === "data") page = <DataHub />;
+  else if (parts[0] === "admin" && parts[1] === "data") page = <DataHub key={parts[2] || "list"} webinarId={parts[2]} />;
   else if (parts[0] === "admin" && parts[1] === "settings") page = <OrgSettings />;
   else if (parts[0] === "admin") page = <Admin />;
   else if (parts[0] === "account") page = <Account />;

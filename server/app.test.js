@@ -508,3 +508,19 @@ test("data hub lists registrations across webinars", async () => {
   assert.ok(Array.isArray(r.json.rows));
   assert.equal((await newClient().call("/api/admin/registrations")).status, 401);
 });
+
+test("registration questions are stored per webinar", async () => {
+  const c = await oa.call("/api/admin/webinars", { method: "POST", body: { title: "Q show", host: "H", startsAt: new Date(Date.now() + 864e5).toISOString(), streamMode: "embed", regFields: [{ label: "Company", required: true }] } });
+  assert.equal(c.status, 201, c.text);
+  const w = c.json;
+  assert.equal(w.regFields.length, 1);
+  const g = newClient();
+  assert.equal((await g.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Gus", email: "gus@example.com", answers: {} } })).status, 400);
+  assert.equal((await g.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Gus", email: "gus@example.com", answers: { [w.regFields[0].id]: "Initech" } } })).status, 200);
+  const hub = await oa.call("/api/admin/registrations");
+  const row = hub.json.rows.find((r) => r.email === "gus@example.com");
+  assert.equal(row.answers[w.regFields[0].id], "Initech");
+  const csv = await oa.call(`/api/admin/webinars/${w.id}/registrants.csv`);
+  assert.match(csv.text, /Company/);
+  assert.match(csv.text, /Initech/);
+});

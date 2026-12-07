@@ -169,6 +169,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     qaEnabled: w.qaEnabled !== false,
     showRegistered: w.showRegistered !== false,
     registrationOpen: w.registrationOpen !== false,
+    regFields: w.regFields || [],
     maxAttendees: w.maxAttendees || 0,
     spotsLeft: w.maxAttendees ? Math.max(0, w.maxAttendees - regCount(w)) : null,
   });
@@ -226,6 +227,18 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (b.welcomeMessage !== undefined) w.welcomeMessage = clip(b.welcomeMessage, 300);
     if (b.thankYouMessage !== undefined) w.thankYouMessage = clip(b.thankYouMessage, 500);
     for (const k of ["chatEnabled", "qaEnabled", "showRegistered", "registrationOpen"]) if (b[k] !== undefined) w[k] = !!b[k];
+    if (b.regFields !== undefined) {
+      if (!Array.isArray(b.regFields) || b.regFields.length > 8) throw new HttpError(400, "You can ask up to 8 registration questions");
+      const seen = new Set();
+      w.regFields = b.regFields.map((f) => {
+        const label = clip(f?.label, 80);
+        if (!label) throw new HttpError(400, "Every registration question needs some text");
+        let id = /^[\w-]{1,24}$/.test(String(f?.id || "")) ? String(f.id) : randomBytes(4).toString("hex");
+        while (seen.has(id)) id = randomBytes(4).toString("hex");
+        seen.add(id);
+        return { id, label, required: !!f?.required };
+      });
+    }
     if (b.maxAttendees !== undefined) {
       const n = Math.floor(Number(b.maxAttendees) || 0);
       if (n < 0 || n > 100000) throw new HttpError(400, "Attendee limit must be between 0 and 100000 (0 means no limit)");
@@ -678,7 +691,13 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (!reg) {
         if (w.registrationOpen === false) throw new HttpError(400, "Registration for this webinar is closed");
         if (w.maxAttendees && regCount(w) >= w.maxAttendees) throw new HttpError(400, "This webinar is full");
-        reg = { id: randomUUID(), webinarId: w.id, name, email, token: randomBytes(18).toString("hex"), at: new Date().toISOString() };
+        const answers = {};
+        for (const f of w.regFields || []) {
+          const v = clip(b.answers?.[f.id], 300);
+          if (f.required && !v) throw new HttpError(400, `Please answer: ${f.label}`);
+          if (v) answers[f.id] = v;
+        }
+        reg = { id: randomUUID(), webinarId: w.id, name, email, answers, token: randomBytes(18).toString("hex"), at: new Date().toISOString() };
         db.registrations.push(reg);
         store.save();
         sendConfirmation(w, reg);
@@ -843,9 +862,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const byId = new Map(ws.map((w) => [w.id, w]));
         const rows = db.registrations.filter((r) => byId.has(r.webinarId)).map((r) => {
           const w = byId.get(r.webinarId);
-          return { name: r.name, email: r.email, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
+          return { name: r.name, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
         }).sort((a, b) => new Date(b.at) - new Date(a.at));
-        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, eventId: w.eventId || null })) });
+        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: w.regFields || [] })) });
       }
 
       if (m === "POST" && path === "/api/admin/webinars") {
@@ -919,7 +938,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const w = getWebinar(p[1]);
         if (!canSee(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");
         need(req.user, "registrants.view", w.orgId);
-        const rows = db.registrations.filter((r) => r.webinarId === w.id).map(({ name, email, at }) => ({ name, email, at }));
+        const fields = w.regFields || [];
+        const rows = db.registrations.filter((r) => r.webinarId === w.id).map(({ name, email, at, answers }) => ({ name, email, at, answers: answers || {} }));
         if (!p[2]) return send(res, 200, rows);
         // Prefix cells starting with = + - @ to avoid spreadsheet formula injection.
         const cell = (v) => {
@@ -927,7 +947,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
           return `"${s.replace(/"/g, '""')}"`;
         };
-        const csv = ["name,email,registered_at", ...rows.map((r) => [r.name, r.email, r.at].map(cell).join(","))].join("\n");
+        const csv = [["name", "email", ...fields.map((f) => f.label), "registered_at"].map(cell).join(","), ...rows.map((r) => [r.name, r.email, ...fields.map((f) => r.answers[f.id] || ""), r.at].map(cell).join(","))].join("\n");
         return send(res, 200, csv, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="registrants-${w.id}.csv"` });
       }
 

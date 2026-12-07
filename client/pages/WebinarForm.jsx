@@ -18,9 +18,9 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
     startsAt: toLocalInput(new Date(Date.now() + 86400000)), streamUrl: "", streamMode: "embed",
     accent: "", coverUrl: "", welcomeMessage: "", thankYouMessage: "", replayUrl: "",
     eventId,
-    chatEnabled: true, qaEnabled: true, showRegistered: true, registrationOpen: true, maxAttendees: 0,
+    chatEnabled: true, qaEnabled: true, showRegistered: true, registrationOpen: true, maxAttendees: 0, regFields: [],
   };
-  const [f, setF] = useState(editing ? { ...base, ...initial, startsAt: toLocalInput(initial.startsAt), streamUrl: initial.streamUrl || "", maxAttendees: initial.maxAttendees || 0 } : base);
+  const [f, setF] = useState(editing ? { ...base, ...initial, startsAt: toLocalInput(initial.startsAt), streamUrl: initial.streamUrl || "", maxAttendees: initial.maxAttendees || 0, regFields: initial.regFields || [] } : base);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -37,6 +37,7 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
       streamUrl: f.streamUrl, streamMode: f.streamMode, accent: f.accent, coverUrl: f.coverUrl, welcomeMessage: f.welcomeMessage,
       thankYouMessage: f.thankYouMessage, replayUrl: f.replayUrl, chatEnabled: f.chatEnabled, qaEnabled: f.qaEnabled,
       showRegistered: f.showRegistered, registrationOpen: f.registrationOpen, maxAttendees: Number(f.maxAttendees) || 0,
+      regFields: f.regFields.filter((q) => q.label.trim()),
     };
     try {
       await api(editing ? `/api/admin/webinars/${initial.id}` : "/api/admin/webinars", { method: editing ? "PATCH" : "POST", body });
@@ -95,6 +96,17 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
         <legend>Registration</legend>
         <label className="check"><input type="checkbox" checked={f.registrationOpen} onChange={flip("registrationOpen")} /> Registration is open</label>
         <label>Attendee limit<input type="number" min="0" max="100000" value={f.maxAttendees} onChange={set("maxAttendees")} /><span className="hint">0 means no limit. People already registered keep their seat.</span></label>
+        <div className="regq">
+          <p className="hint">Registration questions: name and email are always collected. Add up to 8 more. Answers are stored per show in the Data Hub.</p>
+          {f.regFields.map((q, i) => (
+            <div className="regq-row" key={q.id || i}>
+              <input value={q.label} maxLength={80} placeholder="e.g. Company, Job title, How did you hear about us?" onChange={(e) => setF({ ...f, regFields: f.regFields.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+              <label className="check"><input type="checkbox" checked={!!q.required} onChange={(e) => setF({ ...f, regFields: f.regFields.map((x, j) => (j === i ? { ...x, required: e.target.checked } : x)) })} /> Required</label>
+              <button type="button" className="btn small ghost" onClick={() => setF({ ...f, regFields: f.regFields.filter((_, j) => j !== i) })}>Remove</button>
+            </div>
+          ))}
+          {f.regFields.length < 8 && <button type="button" className="btn small ghost" onClick={() => setF({ ...f, regFields: [...f.regFields, { label: "", required: false }] })}>+ Add question</button>}
+        </div>
       </fieldset>
 
       <fieldset>

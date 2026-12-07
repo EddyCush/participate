@@ -16,12 +16,15 @@ export default function Detail({ id }) {
     api(`/api/webinars/${id}`).then(setW).catch((e) => setError(e.message));
   }, [id]);
 
+  const [answers, setAnswers] = useState({});
+  const extra = (w?.regFields || []).map((f) => <label key={f.id}>{f.label}{f.required ? "" : " (optional)"}<input value={answers[f.id] || ""} onChange={(e) => setAnswers({ ...answers, [f.id]: e.target.value })} required={f.required} maxLength={300} /></label>);
+
   async function register(e) {
     e?.preventDefault?.();
     setBusy(true);
     setError("");
     try {
-      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user ? {} : { name, email } });
+      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user ? { answers } : { name, email, answers } });
       storage.set(`attendee:${id}`, r.token);
       setRegistered(true);
     } catch (err) {
@@ -66,6 +69,7 @@ export default function Detail({ id }) {
         <div className="form">
           <h2>Register</h2>
           <p className="muted">You'll be registered as <b>{user.name}</b> ({user.email}).</p>
+          {extra}
           {error && <p className="error">{error}</p>}
           <button className="btn" disabled={busy} onClick={register}>{busy ? "Registering…" : "Save my seat"}</button>
         </div>
@@ -74,6 +78,7 @@ export default function Detail({ id }) {
           <h2>Register</h2>
           <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" /></label>
           <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={120} autoComplete="email" /></label>
+          {extra}
           {error && <p className="error">{error}</p>}
           <button className="btn" disabled={busy}>{busy ? "Registering…" : "Save my seat"}</button>
           <p className="hint">Or <a href="#/login">sign in</a> to register with your account.</p>

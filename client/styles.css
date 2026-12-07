@@ -227,3 +227,8 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .filters input { flex: 1 1 220px; }
 .filters select { flex: 0 1 220px; }
 .table-wrap { overflow-x: auto; }
+
+.regq { display: grid; gap: 8px; margin-top: 10px; }
+.regq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.regq-row input:not([type=checkbox]) { flex: 1 1 220px; }
+.show-card h3 { margin: 4px 0; }
