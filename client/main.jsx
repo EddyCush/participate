@@ -34,6 +34,7 @@ function Sidebar({ hash, open, onClose }) {
   const { user, can, isPlatform, orgs, activeOrg, chooseOrg, logout } = useAuth();
   const staff = isPlatform || can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
   const people = isPlatform || can("users.manage");
+  const [orgOpen, setOrgOpen] = useState(true);
   const initials = (user?.name || "").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
     <>
@@ -59,12 +60,18 @@ function Sidebar({ hash, open, onClose }) {
               <NavItem to="#/platform/staff" icon="shield" hash={hash}>Staff</NavItem>
             </>
           )}
-          <p className={`nav-label ${isPlatform ? "" : "first"}`}>Organisation</p>
-          {staff
-            ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
-            : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
-          {people && <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>}
-          {people && <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>}
+          <button type="button" className={`nav-item nav-parent ${isPlatform ? "" : "first"}`} aria-expanded={orgOpen} onClick={() => setOrgOpen(!orgOpen)}>
+            <Icon name="bld" size={17} /><span>Organisation</span><span className={`chev ${orgOpen ? "open" : ""}`} aria-hidden="true">▾</span>
+          </button>
+          {orgOpen && (
+            <div className="nav-sub">
+              {staff
+                ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
+                : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
+              {people && <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>}
+              {people && <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>}
+            </div>
+          )}
         </nav>
         <div className="side-foot">
           {user ? (

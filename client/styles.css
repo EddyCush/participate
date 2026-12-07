@@ -205,3 +205,10 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .org-card { display: grid; gap: 8px; align-content: start; }
 .org-card h3 { margin: 0; }
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+
+.nav-parent { font-weight: 600; color: var(--ink); margin-top: 10px; }
+.nav-parent.first { margin-top: 2px; }
+.nav-parent .chev { margin-left: auto; transition: transform .15s; transform: rotate(-90deg); }
+.nav-parent .chev.open { transform: none; }
+.nav-sub { display: grid; gap: 2px; margin-left: 18px; padding-left: 8px; border-left: 1px solid var(--line); }
+.nav-sub .nav-item { min-height: 40px; }
