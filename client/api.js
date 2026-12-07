@@ -11,19 +11,23 @@ const safeStorage = {
 };
 export { safeStorage as storage };
 
+/** Guest attendees keep a per-webinar token in this browser (signed-in users don't need one). */
 export const attendeeToken = (id) => safeStorage.get(`attendee:${id}`);
-export const adminToken = () => safeStorage.get("adminToken");
 
-export async function api(path, { method = "GET", body, admin, token } = {}) {
-  const headers = {};
+/** The session cookie is sent automatically; X-Requested-With is the CSRF guard the server requires on writes. */
+export async function api(path, { method = "GET", body, token } = {}) {
+  const headers = { "X-Requested-With": "webinar" };
   if (body) headers["Content-Type"] = "application/json";
-  if (admin) headers.Authorization = `Bearer ${admin}`;
   if (token) headers["X-Attendee-Token"] = token;
-  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(path, { method, headers, credentials: "same-origin", body: body ? JSON.stringify(body) : undefined });
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const err = new Error((data && data.error) || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 

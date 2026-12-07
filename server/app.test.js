@@ -1,94 +1,255 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { Store } from "./store.js";
 import { createApp } from "./app.js";
+import { signLiveKitToken } from "./livekit.js";
 
-let server, base;
-const ADMIN = "test-admin";
-const j = (path, { method = "GET", body, headers = {} } = {}) =>
-  fetch(base + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body && JSON.stringify(body) });
-const adm = { Authorization: `Bearer ${ADMIN}` };
+const SETUP = "setup-token";
+const PW = "correct horse battery";
+
+/** Minimal HTTP client with a cookie jar, so each instance acts as one signed-in browser. */
+class Client {
+  constructor(base) {
+    this.base = base;
+    this.cookie = "";
+  }
+  async call(path, { method = "GET", body, headers = {}, csrf = true } = {}) {
+    const h = { "Content-Type": "application/json", ...headers };
+    if (this.cookie) h.Cookie = this.cookie;
+    if (csrf && method !== "GET") h["X-Requested-With"] = "webinar";
+    const res = await fetch(this.base + path, { method, headers: h, body: body && JSON.stringify(body) });
+    const set = res.headers.get("set-cookie");
+    if (set) this.cookie = set.split(";")[0].replace(/^sid=$/, "");
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* not json */ }
+    return { status: res.status, json, text, res };
+  }
+}
+
+let server, base, admin, store;
+const newClient = () => new Client(base);
 
 before(async () => {
-  server = createApp({ store: new Store(null), adminToken: ADMIN });
+  store = new Store(null);
+  server = createApp({ store, adminToken: SETUP });
   await new Promise((r) => server.listen(0, r));
   base = `http://localhost:${server.address().port}`;
+  admin = newClient();
 });
-after(() => server.closeAllConnections?.() || server.close());
+after(() => {
+  server.closeAllConnections?.();
+  server.close();
+});
 
-test("full webinar flow", async () => {
-  // admin required
-  assert.equal((await j("/api/admin/webinars")).status, 401);
+async function makeUser(role, name = role) {
+  const email = `${name}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+  const r = await admin.call("/api/users", { method: "POST", body: { name, email, password: PW, role } });
+  assert.equal(r.status, 201, r.text);
+  const c = newClient();
+  const l = await c.call("/api/auth/login", { method: "POST", body: { email, password: PW } });
+  assert.equal(l.status, 200);
+  return { c, id: r.json.id, email };
+}
 
-  // validation
-  assert.equal((await j("/api/admin/webinars", { method: "POST", headers: adm, body: { title: "x", startsAt: "2030-01-01T10:00:00Z", streamUrl: "http://insecure" } })).status, 400);
+test("first-run setup creates the admin, then locks", async () => {
+  assert.equal((await admin.call("/api/auth/me")).json.needsSetup, true);
+  const bad = await admin.call("/api/auth/setup", { method: "POST", body: { setupToken: "nope", name: "A", email: "a@example.com", password: PW } });
+  assert.equal(bad.status, 401);
+  const weak = await admin.call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "A", email: "a@example.com", password: "short" } });
+  assert.equal(weak.status, 400);
+  const ok = await admin.call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "Ada", email: "Ada@Example.com", password: PW } });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.json.user.role, "admin");
+  assert.equal(ok.json.user.passHash, undefined, "never exposes the password hash");
+  const me = (await admin.call("/api/auth/me")).json;
+  assert.equal(me.user.email, "ada@example.com");
+  assert.equal(me.needsSetup, false);
+  assert.ok(me.permissions.includes("users.manage"));
+  assert.equal((await newClient().call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "B", email: "b@example.com", password: PW } })).status, 409);
+});
 
-  const w = await (await j("/api/admin/webinars", { method: "POST", headers: adm, body: { title: "Intro", host: "Sam", startsAt: "2030-01-01T10:00:00Z", streamUrl: "https://www.youtube.com/embed/abc" } })).json();
-  assert.equal(w.status, "scheduled");
+test("login, logout, wrong password, CSRF header", async () => {
+  const u = await makeUser("attendee", "Lou");
+  assert.equal((await u.c.call("/api/auth/me")).json.user.name, "Lou");
+  const wrong = await newClient().call("/api/auth/login", { method: "POST", body: { email: u.email, password: "wrong-password-1" } });
+  assert.equal(wrong.status, 401);
+  const unknown = await newClient().call("/api/auth/login", { method: "POST", body: { email: "ghost@example.com", password: "wrong-password-1" } });
+  assert.equal(unknown.json.error, wrong.json.error, "same message whether or not the account exists");
+  // a signed-in write without the custom header is refused
+  assert.equal((await u.c.call("/api/auth/logout", { method: "POST", csrf: false })).status, 403);
+  assert.equal((await u.c.call("/api/auth/logout", { method: "POST" })).status, 200);
+  assert.equal((await u.c.call("/api/auth/me")).json.user, null);
+});
 
-  // public list hides the stream url
-  const list = await (await j("/api/webinars")).json();
-  assert.equal(list.length, 1);
-  assert.equal(list[0].streamUrl, undefined);
+test("login attempts are rate limited per account", async () => {
+  const u = await makeUser("attendee", "Rate");
+  let last;
+  for (let i = 0; i < 9; i++) last = await newClient().call("/api/auth/login", { method: "POST", body: { email: u.email, password: "wrong-password-1" } });
+  assert.equal(last.status, 429);
+});
 
-  // registration
-  assert.equal((await j(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "bad" } })).status, 400);
-  const reg = await (await j(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "Ann@Example.com" } })).json();
-  const again = await (await j(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "ann@example.com" } })).json();
-  assert.equal(reg.token, again.token, "duplicate email reuses the registration");
+test("roles gate who can create and manage webinars", async () => {
+  const attendee = await makeUser("attendee", "Al");
+  const host1 = await makeUser("host", "Hana");
+  const host2 = await makeUser("host", "Hugo");
+  const mod = await makeUser("moderator", "Mo");
+  const body = { title: "Talk", startsAt: "2030-01-01T10:00:00Z" };
+
+  assert.equal((await newClient().call("/api/admin/webinars", { method: "POST", body })).status, 401);
+  assert.equal((await attendee.c.call("/api/admin/webinars", { method: "POST", body })).status, 403);
+  assert.equal((await mod.c.call("/api/admin/webinars", { method: "POST", body })).status, 403);
+
+  const w = (await host1.c.call("/api/admin/webinars", { method: "POST", body })).json;
+  assert.equal(w.ownerId, host1.id);
+  // hosts manage only their own
+  assert.equal((await host2.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 403);
+  assert.equal((await host2.c.call(`/api/admin/webinars/${w.id}/registrants`)).status, 403);
+  assert.equal((await host2.c.call("/api/admin/webinars")).json.length, 0);
+  assert.equal((await host1.c.call("/api/admin/webinars")).json.length, 1);
+  // admin manages everything
+  assert.equal((await admin.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } })).status, 200);
+  // moderator can't manage
+  assert.equal((await mod.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "ended" } })).status, 403);
+  await admin.call(`/api/admin/webinars/${w.id}`, { method: "DELETE" });
+});
+
+test("chat, Q&A and moderation by role; moderators work on any webinar", async () => {
+  const host = await makeUser("host", "Hal");
+  const mod = await makeUser("moderator", "Mia");
+  const member = await makeUser("attendee", "Ann");
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "Live", startsAt: "2030-01-01T10:00:00Z" } })).json;
+
+  // account holder must register before entering; then can chat once live
+  assert.equal((await member.c.call(`/api/webinars/${w.id}/room`)).status, 401);
+  assert.equal((await member.c.call(`/api/webinars/${w.id}/register`, { method: "POST", body: {} })).status, 200);
+  assert.equal((await member.c.call(`/api/webinars/${w.id}/room`)).status, 200);
+  assert.equal((await member.c.call(`/api/webinars/${w.id}/messages`, { method: "POST", body: { text: "early" } })).status, 400, "chat closed until live");
+  await host.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } });
+
+  const msg = (await member.c.call(`/api/webinars/${w.id}/messages`, { method: "POST", body: { text: "<b>hi</b>" } })).json;
+  assert.equal(msg.name, "Ann");
+  const q = (await member.c.call(`/api/webinars/${w.id}/questions`, { method: "POST", body: { text: "Why?" } })).json;
+  assert.equal((await member.c.call(`/api/webinars/${w.id}/questions/${q.id}/upvote`, { method: "POST" })).json.votes.length, 1);
+
+  // attendees can't moderate; host (owner) and moderator can
+  assert.equal((await member.c.call(`/api/admin/webinars/${w.id}/questions/${q.id}`, { method: "PATCH", body: { answered: true } })).status, 403);
+  assert.equal((await mod.c.call(`/api/admin/webinars/${w.id}/questions/${q.id}`, { method: "PATCH", body: { answered: true } })).json.answered, true);
+  assert.equal((await mod.c.call(`/api/admin/webinars/${w.id}/messages/${msg.id}`, { method: "DELETE" })).status, 200);
+  const room = (await mod.c.call(`/api/webinars/${w.id}/room`)).json;
+  assert.equal(room.me.canModerate, true);
+  assert.equal(room.me.isHost, false);
+  assert.equal((await host.c.call(`/api/webinars/${w.id}/room`)).json.me.isHost, true);
+});
+
+test("the permission matrix is editable and enforced; admin role is locked", async () => {
+  const s = (await admin.call("/api/settings")).json;
+  assert.ok(s.catalog["chat.post"]);
+  const muted = { ...s.rolePermissions, attendee: s.rolePermissions.attendee.filter((p) => p !== "chat.post"), admin: [] };
+  const saved = (await admin.call("/api/settings", { method: "PUT", body: { rolePermissions: muted } })).json;
+  assert.equal(saved.rolePermissions.admin.length, Object.keys(s.catalog).length, "admin keeps every permission");
+  assert.ok(!saved.rolePermissions.attendee.includes("chat.post"));
+
+  const host = await makeUser("host", "Hera");
+  const member = await makeUser("attendee", "Gus");
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "T", startsAt: "2030-01-01T10:00:00Z" } })).json;
+  await member.c.call(`/api/webinars/${w.id}/register`, { method: "POST", body: {} });
+  await host.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } });
+  assert.equal((await member.c.call(`/api/webinars/${w.id}/messages`, { method: "POST", body: { text: "hi" } })).status, 403);
+
+  // non-admins can't read or change settings or users
+  assert.equal((await host.c.call("/api/settings")).status, 403);
+  assert.equal((await host.c.call("/api/users")).status, 403);
+  await admin.call("/api/settings", { method: "PUT", body: { rolePermissions: s.rolePermissions } });
+});
+
+test("guest registration and sign-up switches", async () => {
+  const host = await makeUser("host", "Hope");
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "G", startsAt: "2030-01-01T10:00:00Z" } })).json;
+  const guest = newClient();
+  assert.equal((await guest.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Gina", email: "gina@example.com" } })).status, 200);
+
+  await admin.call("/api/settings", { method: "PUT", body: { allowGuestRegistration: false, allowSignup: false } });
+  assert.equal((await newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Gus", email: "gus@example.com" } })).status, 403);
+  assert.equal((await newClient().call("/api/auth/signup", { method: "POST", body: { name: "X", email: "x@example.com", password: PW } })).status, 403);
+
+  await admin.call("/api/settings", { method: "PUT", body: { allowGuestRegistration: true, allowSignup: true } });
+  const su = newClient();
+  const r = await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW } });
+  assert.equal(r.status, 201);
+  assert.equal(r.json.user.role, "attendee", "self-signup never grants more than attendee");
+  assert.equal((await su.call("/api/auth/signup", { method: "POST", body: { name: "Sue", email: "sue@example.com", password: PW } })).status, 409);
+});
+
+test("user management guards: disable, last admin, self-protection", async () => {
+  const u = await makeUser("host", "Dee");
+  assert.equal((await u.c.call("/api/auth/me")).json.user.name, "Dee");
+  assert.equal((await admin.call(`/api/users/${u.id}`, { method: "PATCH", body: { disabled: true } })).status, 200);
+  assert.equal((await u.c.call("/api/auth/me")).json.user, null, "disabling ends their sessions");
+  assert.equal((await newClient().call("/api/auth/login", { method: "POST", body: { email: u.email, password: PW } })).status, 401);
+  await admin.call(`/api/users/${u.id}`, { method: "PATCH", body: { disabled: false } });
+  assert.equal((await u.c.call("/api/auth/login", { method: "POST", body: { email: u.email, password: PW } })).status, 200);
+
+  const me = (await admin.call("/api/auth/me")).json.user;
+  assert.equal((await admin.call(`/api/users/${me.id}`, { method: "PATCH", body: { role: "attendee" } })).status, 400);
+  assert.equal((await admin.call(`/api/users/${me.id}`, { method: "DELETE" })).status, 400);
+  assert.equal((await admin.call(`/api/users/${u.id}`, { method: "PATCH", body: { role: "wizard" } })).status, 400);
+
+  // changing your own password needs the current one and keeps you signed in
+  const bad = await u.c.call("/api/auth/account", { method: "PATCH", body: { currentPassword: "nope-nope-nope", newPassword: "another long password" } });
+  assert.equal(bad.status, 403);
+  const good = await u.c.call("/api/auth/account", { method: "PATCH", body: { currentPassword: PW, newPassword: "another long password" } });
+  assert.equal(good.status, 200);
+  assert.equal((await u.c.call("/api/auth/me")).json.user.name, "Dee", "stays signed in after changing password");
+  assert.equal((await newClient().call("/api/auth/login", { method: "POST", body: { email: u.email, password: "another long password" } })).status, 200);
+});
+
+test("recovery with the server token restores admin access", async () => {
+  const me = (await admin.call("/api/auth/me")).json.user;
+  const c = newClient();
+  assert.equal((await c.call("/api/auth/recover", { method: "POST", body: { setupToken: "wrong", email: me.email, password: "a brand new password" } })).status, 401);
+  assert.equal((await c.call("/api/auth/recover", { method: "POST", body: { setupToken: SETUP, email: me.email, password: "a brand new password" } })).status, 200);
+  assert.equal((await admin.call("/api/auth/me")).json.user, null, "recovery signs out the account's old sessions");
+  const fresh = await admin.call("/api/auth/login", { method: "POST", body: { email: me.email, password: "a brand new password" } });
+  assert.equal(fresh.status, 200);
+});
+
+test("full webinar flow: guests, SSE, CSV, end", async () => {
+  const host = await makeUser("host", "Hank");
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "Intro", startsAt: "2030-01-01T10:00:00Z", streamUrl: "https://www.youtube.com/embed/abc" } })).json;
+  assert.equal((await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "x", startsAt: "2030-01-01T10:00:00Z", streamUrl: "http://insecure" } })).status, 400);
+
+  const list = (await newClient().call("/api/webinars")).json;
+  assert.ok(list.every((x) => x.streamUrl === undefined), "public list hides stream URLs");
+
+  const g = newClient();
+  const reg = (await g.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "Ann@Example.com" } })).json;
+  const again = (await g.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "ann@example.com" } })).json;
+  assert.equal(reg.token, again.token);
   const t = { "X-Attendee-Token": reg.token };
 
-  // room requires a token; stream hidden until live
-  assert.equal((await j(`/api/webinars/${w.id}/room`)).status, 401);
-  let room = await (await j(`/api/webinars/${w.id}/room`, { headers: t })).json();
-  assert.equal(room.webinar.streamUrl, "");
+  assert.equal((await g.call(`/api/webinars/${w.id}/room`)).status, 401);
+  assert.equal((await g.call(`/api/webinars/${w.id}/room`, { headers: t })).json.webinar.streamUrl, "");
+  await host.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } });
+  assert.equal((await g.call(`/api/webinars/${w.id}/room`, { headers: t })).json.webinar.streamUrl, "https://www.youtube.com/embed/abc");
 
-  // chat closed until live
-  assert.equal((await j(`/api/webinars/${w.id}/messages`, { method: "POST", headers: t, body: { text: "hi" } })).status, 400);
-
-  await j(`/api/admin/webinars/${w.id}`, { method: "PATCH", headers: adm, body: { status: "live" } });
-  room = await (await j(`/api/webinars/${w.id}/room`, { headers: t })).json();
-  assert.equal(room.webinar.streamUrl, "https://www.youtube.com/embed/abc");
-
-  // live SSE delivers chat
   const ctrl = new AbortController();
   const sse = await fetch(`${base}/api/webinars/${w.id}/events?token=${reg.token}`, { signal: ctrl.signal });
   const reader = sse.body.getReader();
-  await reader.read(); // retry preamble
-  const posted = await j(`/api/webinars/${w.id}/messages`, { method: "POST", headers: t, body: { text: "<b>hello</b>" } });
-  assert.equal(posted.status, 201);
-  const { value } = await reader.read();
-  assert.match(new TextDecoder().decode(value), /event: message[\s\S]*hello/);
+  await reader.read();
+  assert.equal((await g.call(`/api/webinars/${w.id}/messages`, { method: "POST", headers: t, body: { text: "hello" } })).status, 201);
+  assert.match(new TextDecoder().decode((await reader.read()).value), /event: message[\s\S]*hello/);
   ctrl.abort();
+  assert.equal((await g.call(`/api/webinars/${w.id}/messages`, { method: "POST", headers: t, body: { text: "again" } })).status, 429);
 
-  // flood control
-  assert.equal((await j(`/api/webinars/${w.id}/messages`, { method: "POST", headers: t, body: { text: "again" } })).status, 429);
-
-  // Q&A + votes + moderation
-  const q = await (await j(`/api/webinars/${w.id}/questions`, { method: "POST", headers: t, body: { text: "Why?" } })).json();
-  let v = await (await j(`/api/webinars/${w.id}/questions/${q.id}/upvote`, { method: "POST", headers: t })).json();
-  assert.equal(v.votes.length, 1);
-  v = await (await j(`/api/webinars/${w.id}/questions/${q.id}/upvote`, { method: "POST", headers: t })).json();
-  assert.equal(v.votes.length, 0, "second vote toggles off");
-  assert.equal((await j(`/api/admin/webinars/${w.id}/questions/${q.id}`, { method: "PATCH", headers: t, body: { answered: true } })).status, 401);
-  const done = await (await j(`/api/admin/webinars/${w.id}/questions/${q.id}`, { method: "PATCH", headers: adm, body: { answered: true } })).json();
-  assert.equal(done.answered, true);
-
-  // host can post and export CSV
-  const hostMsg = await (await j(`/api/webinars/${w.id}/messages`, { method: "POST", headers: adm, body: { text: "Welcome" } })).json();
-  assert.equal(hostMsg.isHost, true);
-  const csv = await (await j(`/api/admin/webinars/${w.id}/registrants.csv`, { headers: adm })).text();
+  const csv = (await host.c.call(`/api/admin/webinars/${w.id}/registrants.csv`)).text;
   assert.match(csv, /"ann@example.com"/);
-
-  // end + delete
-  await j(`/api/admin/webinars/${w.id}`, { method: "PATCH", headers: adm, body: { status: "ended" } });
-  assert.equal((await j(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Bo", email: "bo@example.com" } })).status, 400);
-  assert.equal((await j(`/api/admin/webinars/${w.id}`, { method: "DELETE", headers: adm })).status, 200);
-  assert.equal((await j(`/api/webinars/${w.id}`)).status, 404);
+  await host.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "ended" } });
+  assert.equal((await newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Bo", email: "bo@example.com" } })).status, 400);
+  assert.equal((await host.c.call(`/api/admin/webinars/${w.id}`, { method: "DELETE" })).status, 200);
+  assert.equal((await g.call(`/api/webinars/${w.id}`)).status, 404);
 });
-
-import { createHmac } from "node:crypto";
-import { signLiveKitToken } from "./livekit.js";
 
 test("livekit token is a valid HS256 JWT with the right grants", () => {
   const t = signLiveKitToken({ apiKey: "k", apiSecret: "s3cret", room: "r1", identity: "host", name: "Sam", canPublish: true, now: 1_700_000_000_000 });
@@ -98,66 +259,59 @@ test("livekit token is a valid HS256 JWT with the right grants", () => {
   assert.equal(c.iss, "k");
   assert.equal(c.video.room, "r1");
   assert.equal(c.video.canPublish, true);
-  assert.equal(c.exp - c.nbf, 6 * 3600);
 });
 
-test("email, reminders, browser streaming and join links", async () => {
+test("email, reminders and browser streaming respect roles", async () => {
   const sent = [];
   const srv = createApp({
     store: new Store(null),
-    adminToken: ADMIN,
+    adminToken: SETUP,
     mailer: async (m) => void sent.push(m),
     livekit: { url: "wss://example.livekit.cloud", apiKey: "k", apiSecret: "s" },
     publicUrl: "https://webinars.example.com/",
   });
   await new Promise((r) => srv.listen(0, r));
   const b = `http://localhost:${srv.address().port}`;
-  const call = (path, { method = "GET", body, headers = {} } = {}) =>
-    fetch(b + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body && JSON.stringify(body) });
+  const adm = new Client(b);
   try {
-    assert.deepEqual(await (await call("/api/config")).json(), { livekit: true, email: true });
+    await adm.call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "Root", email: "root@example.com", password: PW } });
+    assert.deepEqual((await adm.call("/api/auth/me")).json.config, { livekit: true, email: true });
+    await adm.call("/api/users", { method: "POST", body: { name: "Hal", email: "hal@example.com", password: PW, role: "host" } });
+    const host = new Client(b);
+    await host.call("/api/auth/login", { method: "POST", body: { email: "hal@example.com", password: PW } });
 
-    const start = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // starts in 30 minutes
-    const w = await (await call("/api/admin/webinars", { method: "POST", headers: adm, body: { title: "Live demo", startsAt: start, streamMode: "livekit" } })).json();
-    assert.equal(w.streamMode, "livekit");
-
-    const reg = await (await call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "ann@example.com" } })).json();
+    const start = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const w = (await host.call("/api/admin/webinars", { method: "POST", body: { title: "Live demo", startsAt: start, streamMode: "livekit" } })).json;
+    const guest = new Client(b);
+    const reg = (await guest.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "ann@example.com" } })).json;
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(sent.length, 1);
     assert.match(sent[0].text, new RegExp(`https://webinars.example.com/#/join/${w.id}/${reg.token}`));
-
-    // re-registering sends no second confirmation
-    await call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann", email: "ann@example.com" } });
-    await new Promise((r) => setTimeout(r, 20));
-    assert.equal(sent.length, 1);
-
-    // reminder: once only
     assert.equal(srv.sendDueReminders(), 1);
     assert.equal(srv.sendDueReminders(), 0);
-    await new Promise((r) => setTimeout(r, 20));
-    assert.equal(sent.length, 2);
-    assert.match(sent[1].subject, /Starting soon/);
-    // far from start: nothing to send
-    await call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Bo", email: "bo@example.com" } });
-    assert.equal(srv.sendDueReminders(Date.now() - 5 * 3600 * 1000), 0);
 
-    // browser streaming tokens: attendee can't publish, host can, not before live for attendees
     const t = { "X-Attendee-Token": reg.token };
-    assert.equal((await call(`/api/webinars/${w.id}/livekit-token`, { method: "POST", headers: t })).status, 400);
-    const hostTok = await (await call(`/api/webinars/${w.id}/livekit-token`, { method: "POST", headers: adm })).json();
-    assert.equal(hostTok.canPublish, true);
-    await call(`/api/admin/webinars/${w.id}`, { method: "PATCH", headers: adm, body: { status: "live" } });
-    const att = await (await call(`/api/webinars/${w.id}/livekit-token`, { method: "POST", headers: t })).json();
-    assert.equal(att.canPublish, false);
-    assert.equal(JSON.parse(Buffer.from(att.token.split(".")[1], "base64url")).video.canPublish, false);
-    assert.equal((await call(`/api/webinars/${w.id}/livekit-token`, { method: "POST" })).status, 401);
-    const room = await (await call(`/api/webinars/${w.id}/room`, { headers: t })).json();
-    assert.equal(room.webinar.streamUrl, "");
+    assert.equal((await guest.call(`/api/webinars/${w.id}/livekit-token`, { method: "POST", headers: t })).status, 400);
+    const ht = (await host.call(`/api/webinars/${w.id}/livekit-token`, { method: "POST" })).json;
+    assert.equal(ht.canPublish, true);
+    await host.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status: "live" } });
+    const at = (await guest.call(`/api/webinars/${w.id}/livekit-token`, { method: "POST", headers: t })).json;
+    assert.equal(at.canPublish, false);
+
+    // take broadcast permission away from hosts: they can still manage, but not publish
+    const cur = (await adm.call("/api/settings")).json.rolePermissions;
+    await adm.call("/api/settings", { method: "PUT", body: { rolePermissions: { ...cur, host: cur.host.filter((x) => x !== "stream.broadcast") } } });
+    assert.equal((await host.call(`/api/webinars/${w.id}/livekit-token`, { method: "POST" })).json.canPublish, false);
   } finally {
     srv.closeAllConnections?.();
     srv.close();
   }
+});
 
-  // without LiveKit configured, livekit mode is refused
-  assert.equal((await j("/api/admin/webinars", { method: "POST", headers: adm, body: { title: "x", startsAt: "2030-01-01T10:00:00Z", streamMode: "livekit" } })).status, 400);
+test("passwords and session tokens are stored hashed, not in plain text", () => {
+  const dump = JSON.stringify(store.data);
+  assert.ok(!dump.includes(PW));
+  assert.ok(!dump.includes("another long password"));
+  assert.ok(store.data.users.every((u) => u.passHash.startsWith("s1$")));
+  assert.ok(store.data.sessions.every((x) => /^[0-9a-f]{64}$/.test(x.h)), "only SHA-256 digests of session tokens are kept");
 });

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { api, fmtDate, attendeeToken, storage } from "../api.js";
 import { StatusBadge } from "./Home.jsx";
+import { useAuth } from "../auth.jsx";
 
 export default function Detail({ id }) {
+  const { user, settings } = useAuth();
   const [w, setW] = useState(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
@@ -15,11 +17,11 @@ export default function Detail({ id }) {
   }, [id]);
 
   async function register(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     setBusy(true);
     setError("");
     try {
-      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: { name, email } });
+      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user ? {} : { name, email } });
       storage.set(`attendee:${id}`, r.token);
       setRegistered(true);
     } catch (err) {
@@ -45,14 +47,27 @@ export default function Detail({ id }) {
           <p>You're registered.{w.status === "live" ? " The webinar is live now." : " The room opens when the host goes live."}</p>
           <a className="btn" href={`#/room/${id}`}>{w.status === "live" ? "Join now" : "Open waiting room"}</a>
         </div>
-      ) : (
+      ) : user ? (
+        <div className="form">
+          <h2>Register</h2>
+          <p className="muted">You'll be registered as <b>{user.name}</b> ({user.email}).</p>
+          {error && <p className="error">{error}</p>}
+          <button className="btn" disabled={busy} onClick={register}>{busy ? "Registering…" : "Save my seat"}</button>
+        </div>
+      ) : settings.allowGuestRegistration ? (
         <form className="form" onSubmit={register}>
           <h2>Register</h2>
           <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" /></label>
           <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={120} autoComplete="email" /></label>
           {error && <p className="error">{error}</p>}
           <button className="btn" disabled={busy}>{busy ? "Registering…" : "Save my seat"}</button>
+          <p className="hint">Or <a href="#/login">sign in</a> to register with your account.</p>
         </form>
+      ) : (
+        <div className="notice">
+          <p>Please sign in to register for this webinar.</p>
+          <a className="btn" href="#/login">Sign in or create an account</a>
+        </div>
       )}
     </section>
   );

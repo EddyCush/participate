@@ -83,3 +83,20 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 .lk-controls { display: flex; gap: 8px; padding: 8px; background: #1b1b19; justify-content: center; }
 .lk-audio { position: absolute; top: 10px; right: 10px; }
 select { font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); width: 100%; }
+
+/* accounts */
+.top nav { display: flex; gap: 16px; align-items: center; }
+.top nav a { color: var(--muted); font-size: .9rem; text-decoration: none; }
+.top nav a:hover { color: var(--ink); }
+.banner { background: var(--panel); border-bottom: 1px solid var(--line); margin: 0; padding: 10px 20px; text-align: center; }
+.switch { display: flex; gap: 14px; flex-wrap: wrap; margin: 0; }
+.switch .link { margin: 0; font-size: .85rem; }
+.form.wide { max-width: none; margin-bottom: 10px; }
+label.check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+label.check input { width: auto; }
+.matrix-wrap { overflow-x: auto; }
+.matrix { min-width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.matrix th, .matrix td { padding: 8px 10px; }
+.matrix td.c, .matrix th:not(:first-child) { text-align: center; text-transform: capitalize; }
+.matrix input[type=checkbox] { width: 18px; height: 18px; }
+.btns select { width: auto; }

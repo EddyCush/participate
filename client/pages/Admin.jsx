@@ -1,36 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, adminToken, storage, fmtDate } from "../api.js";
+import { api, fmtDate } from "../api.js";
+import { useAuth } from "../auth.jsx";
 import { StatusBadge } from "./Home.jsx";
-
-export default function Admin() {
-  const [token, setToken] = useState(adminToken());
-  const [input, setInput] = useState("");
-  const [error, setError] = useState("");
-
-  async function login(e) {
-    e.preventDefault();
-    try {
-      await api("/api/admin/check", { admin: input });
-      storage.set("adminToken", input);
-      setToken(input);
-      setError("");
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  if (!token)
-    return (
-      <form className="form narrow" onSubmit={login}>
-        <h1>Host console</h1>
-        <label>Admin token<input type="password" value={input} onChange={(e) => setInput(e.target.value)} required autoFocus /></label>
-        {error && <p className="error">{error}</p>}
-        <button className="btn">Sign in</button>
-      </form>
-    );
-
-  return <Console token={token} signOut={() => { storage.del("adminToken"); setToken(null); }} />;
-}
+import Login from "./Login.jsx";
 
 const toLocalInput = (iso) => {
   const d = new Date(iso);
@@ -38,32 +10,44 @@ const toLocalInput = (iso) => {
   return d.toISOString().slice(0, 16);
 };
 
-function Console({ token, signOut }) {
+export default function Admin() {
+  const { user, can, loading } = useAuth();
+  if (loading) return <p className="muted">Loading…</p>;
+  if (!user) return <Login next="#/admin" />;
+  const canCreate = can("webinars.create");
+  const canManage = can("webinars.manage_own") || can("webinars.manage_all");
+  if (!canCreate && !canManage) {
+    return (
+      <section>
+        <h1>Host console</h1>
+        <p className="notice">Your account ({user.role}) can't create or run webinars. Ask an admin to change your role if you need to.</p>
+      </section>
+    );
+  }
+  return <Console canCreate={canCreate} />;
+}
+
+function Console({ canCreate }) {
+  const { can } = useAuth();
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const [registrants, setRegistrants] = useState(null);
 
-  const load = () =>
-    api("/api/admin/webinars", { admin: token })
-      .then(setList)
-      .catch((e) => {
-        if (/token/i.test(e.message)) signOut();
-        else setError(e.message);
-      });
+  const load = () => api("/api/admin/webinars").then(setList).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
 
   const act = async (fn) => {
     setError("");
     try { await fn(); await load(); } catch (e) { setError(e.message); }
   };
-  const setStatus = (w, status) => act(() => api(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status }, admin: token }));
-  const remove = (w) => confirm(`Delete "${w.title}" and all its registrations, chat and questions?`) && act(() => api(`/api/admin/webinars/${w.id}`, { method: "DELETE", admin: token }));
+  const setStatus = (w, status) => act(() => api(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: { status } }));
+  const remove = (w) => confirm(`Delete "${w.title}" and all its registrations, chat and questions?`) && act(() => api(`/api/admin/webinars/${w.id}`, { method: "DELETE" }));
 
   async function showRegistrants(w) {
-    try { setRegistrants({ w, rows: await api(`/api/admin/webinars/${w.id}/registrants`, { admin: token }) }); } catch (e) { setError(e.message); }
+    try { setRegistrants({ w, rows: await api(`/api/admin/webinars/${w.id}/registrants`) }); } catch (e) { setError(e.message); }
   }
   async function downloadCsv(w) {
-    const res = await fetch(`/api/admin/webinars/${w.id}/registrants.csv`, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(`/api/admin/webinars/${w.id}/registrants.csv`, { credentials: "same-origin" });
     if (!res.ok) return setError("Could not download CSV");
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
@@ -77,11 +61,11 @@ function Console({ token, signOut }) {
     <section>
       <div className="bar">
         <h1>Host console</h1>
-        <button className="btn ghost small" onClick={signOut}>Sign out</button>
+        {can("users.manage") && <a className="btn ghost small" href="#/admin/users">Users and permissions</a>}
       </div>
       {error && <p className="error">{error}</p>}
 
-      <WebinarForm token={token} onSaved={load} />
+      {canCreate && <WebinarForm onSaved={load} />}
 
       <h2 className="section">Your webinars</h2>
       {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars yet.</p> : (
@@ -99,8 +83,8 @@ function Console({ token, signOut }) {
                 {w.status === "live" && <button className="btn small danger" onClick={() => setStatus(w, "ended")}>End webinar</button>}
                 {w.status === "ended" && <button className="btn small ghost" onClick={() => setStatus(w, "scheduled")}>Reopen</button>}
                 <a className="btn small ghost" href={`#/room/${w.id}`}>Open room</a>
-                <button className="btn small ghost" onClick={() => showRegistrants(w)}>Registrants</button>
-                <button className="btn small ghost" onClick={() => downloadCsv(w)}>CSV</button>
+                {can("registrants.view") && <button className="btn small ghost" onClick={() => showRegistrants(w)}>Registrants</button>}
+                {can("registrants.view") && <button className="btn small ghost" onClick={() => downloadCsv(w)}>CSV</button>}
                 <button className="btn small ghost" onClick={() => remove(w)}>Delete</button>
               </div>
             </li>
@@ -126,19 +110,19 @@ function Console({ token, signOut }) {
   );
 }
 
-function WebinarForm({ token, onSaved }) {
-  const empty = { title: "", description: "", host: "", startsAt: toLocalInput(new Date(Date.now() + 86400000)), streamUrl: "", streamMode: "embed" };
-  const [cfg, setCfg] = useState({ livekit: false, email: false });
-  useEffect(() => { api("/api/config").then(setCfg).catch(() => {}); }, []);
+function WebinarForm({ onSaved }) {
+  const { config, can, user } = useAuth();
+  const empty = { title: "", description: "", host: user?.name || "", startsAt: toLocalInput(new Date(Date.now() + 86400000)), streamUrl: "", streamMode: "embed" };
   const [f, setF] = useState(empty);
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const canBroadcast = config.livekit && can("stream.broadcast");
 
   async function submit(e) {
     e.preventDefault();
     try {
       setErr("");
-      await api("/api/admin/webinars", { method: "POST", admin: token, body: { ...f, startsAt: new Date(f.startsAt).toISOString() } });
+      await api("/api/admin/webinars", { method: "POST", body: { ...f, startsAt: new Date(f.startsAt).toISOString() } });
       setF(empty);
       onSaved();
     } catch (e2) {
@@ -157,7 +141,7 @@ function WebinarForm({ token, onSaved }) {
         How will you present?
         <select value={f.streamMode} onChange={set("streamMode")}>
           <option value="embed">Embed a YouTube / Vimeo stream</option>
-          <option value="livekit" disabled={!cfg.livekit}>Broadcast from this browser{cfg.livekit ? "" : " (not configured on this server)"}</option>
+          <option value="livekit" disabled={!canBroadcast}>Broadcast from this browser{canBroadcast ? "" : config.livekit ? " (your role can't broadcast)" : " (not configured on this server)"}</option>
         </select>
       </label>
       {f.streamMode === "embed" ? (
@@ -169,7 +153,7 @@ function WebinarForm({ token, onSaved }) {
       ) : (
         <p className="hint">After you click Go live, open the room and use Start camera / Share screen. Attendees watch in their browser.</p>
       )}
-      <p className="hint">Email reminders: {cfg.email ? "on" : "off (not configured on this server)"}</p>
+      <p className="hint">Email reminders: {config.email ? "on" : "off (not configured on this server)"}</p>
       {err && <p className="error">{err}</p>}
       <button className="btn">Create webinar</button>
     </form>

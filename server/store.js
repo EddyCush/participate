@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 export class Store {
   constructor(file) {
     this.file = file;
-    this.data = { webinars: [], registrations: [], messages: [], questions: [] };
+    this.data = { webinars: [], registrations: [], messages: [], questions: [], users: [], sessions: [], settings: {} };
     if (file && existsSync(file)) {
       this.data = { ...this.data, ...JSON.parse(readFileSync(file, "utf8")) };
     }

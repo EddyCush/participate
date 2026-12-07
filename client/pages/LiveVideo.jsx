@@ -4,7 +4,7 @@ import { api } from "../api.js";
 // Loaded on demand from a pinned version so the main bundle stays small.
 const LIVEKIT_ESM = "https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/+esm";
 
-export default function LiveVideo({ id, auth, isHost }) {
+export default function LiveVideo({ id, token: guestToken, canBroadcast: isHost }) {
   const stage = useRef(null);
   const roomRef = useRef(null);
   const [status, setStatus] = useState("connecting");
@@ -23,7 +23,7 @@ export default function LiveVideo({ id, auth, isHost }) {
     (async () => {
       try {
         const [{ token, url }, LK] = await Promise.all([
-          api(`/api/webinars/${id}/livekit-token`, { method: "POST", ...auth }),
+          api(`/api/webinars/${id}/livekit-token`, { method: "POST", token: guestToken }),
           import(/* @vite-ignore */ LIVEKIT_ESM),
         ]);
         if (cancelled) return;
