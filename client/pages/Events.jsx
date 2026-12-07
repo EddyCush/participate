@@ -7,7 +7,7 @@ export const eventDates = (e) => (e.startsOn && e.endsOn && e.endsOn !== e.start
 
 /** Layer 3: the events inside the chosen organisation. Each event holds its own webinars. */
 export default function Events() {
-  const { can, isPlatform, activeOrg, orgs } = useAuth();
+  const { can, isPlatform, activeOrg, orgs, chooseOrg } = useAuth();
   const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
   const orgName = orgs.find((o) => o.id === activeOrg)?.name;
   const canManage = can("events.manage");
@@ -36,10 +36,10 @@ export default function Events() {
     <section>
       <div className="bar">
         <h1>Events{isPlatform ? ` · ${inOrg ? orgName : "all organisations"}` : ""}</h1>
-        {canManage && <button className="btn" disabled={!inOrg} onClick={() => setForm(form ? null : {})}>{form ? "Close" : "+ Create event"}</button>}
+        {canManage && (inOrg ? <button className="btn" onClick={() => setForm(form ? null : {})}>{form ? "Close" : "+ Create event"}</button> : <select className="org-switch" value="" onChange={(e) => e.target.value && chooseOrg(e.target.value)} aria-label="Choose an organisation"><option value="">Choose organisation to create an event in…</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>)}
       </div>
       {error && <p className="error">{error}</p>}
-      {canManage && !inOrg && <p className="notice">Choose an organisation in the menu on the left to create an event for it.</p>}
+      {canManage && !inOrg && <p className="notice">Events belong to an organisation. Choose one to create an event for it.</p>}
       {form && inOrg && <EventForm initial={form.id ? form : null} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
 
       {!list ? <p className="muted">Loading…</p> : (
