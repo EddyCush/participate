@@ -80,7 +80,7 @@ export default function PlatformHome() {
               <p className="muted small">{o.webinars} webinars · {o.users} users · {o.registrations} registrations</p>
               <div className="btns">
                 <button className="btn small" onClick={() => open(o, "#/admin")}>Events</button>
-                <button className="btn small ghost" onClick={() => open(o, "#/admin/users")}>People</button>
+                <button className="btn small ghost" onClick={() => open(o, "#/admin/users")}>Accounts</button>
                 <a className="btn small ghost" href={`#/o/${o.slug}`}>Public page</a>
               </div>
             </div>

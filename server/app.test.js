@@ -492,3 +492,12 @@ test("passwords and session tokens are stored hashed, not in plain text", () => 
   assert.ok(store.data.users.every((u) => u.passHash.startsWith("s1$")));
   assert.ok(store.data.sessions.every((x) => /^[0-9a-f]{64}$/.test(x.h)), "only SHA-256 digests of session tokens are kept");
 });
+
+test("organisation settings", async () => {
+  assert.equal((await oa.call("/api/org")).status, 200);
+  const p = await oa.call("/api/org", { method: "PATCH", body: { name: "Acme Renamed", allowSignup: false } });
+  assert.equal(p.status, 200);
+  assert.equal(p.json.name, "Acme Renamed");
+  assert.equal(p.json.allowSignup, false);
+  await oa.call("/api/org", { method: "PATCH", body: { name: "Acme", allowSignup: true } });
+});

@@ -22,12 +22,12 @@ export default function Users({ staff = false }) {
   if (!staff && !isPlatform && !can("users.manage")) return <p className="error">You don't have permission to manage users.</p>;
   const org = staff ? "platform" : isPlatform ? activeOrg : user.orgId;
   if (!staff && isPlatform && !orgs.some((o) => o.id === activeOrg)) {
-    return <section><h1>Users and permissions</h1><p className="notice">Choose an organisation in the menu at the top to see its users.</p></section>;
+    return <section><h1>Accounts</h1><p className="notice">Choose an organisation in the menu at the top to see its users.</p></section>;
   }
-  const title = staff ? "Platform staff" : `Users and permissions${isPlatform ? ` · ${orgs.find((o) => o.id === activeOrg)?.name}` : ""}`;
+  const title = staff ? "Platform staff" : `Accounts${isPlatform ? ` · ${orgs.find((o) => o.id === activeOrg)?.name}` : ""}`;
   return (
     <section>
-      <div className="bar"><h1>{title}</h1><a className="btn ghost small" href={staff ? "#/platform" : "#/admin"}>{staff ? "Organisations" : "Webinars"}</a></div>
+      <div className="bar"><h1>{title}</h1><a className="btn ghost small" href={staff ? "#/platform" : "#/admin"}>{staff ? "Organisations" : "Events"}</a></div>
       <UserList key={org} me={user} org={org} staff={staff} />
       <Permissions key={`p${org}`} org={org} />
     </section>
@@ -109,7 +109,7 @@ function Permissions({ org }) {
   async function save() {
     setError("");
     try {
-      setS(await api("/api/settings", { method: "PUT", org, body: { rolePermissions: s.rolePermissions, allowSignup: s.allowSignup, allowGuestRegistration: s.allowGuestRegistration } }));
+      setS(await api("/api/settings", { method: "PUT", org, body: { rolePermissions: s.rolePermissions } }));
       setSaved(true);
     } catch (e) {
       setError(e.message);
@@ -118,11 +118,7 @@ function Permissions({ org }) {
 
   return (
     <>
-      <h2 className="section">Permission settings</h2>
-      {s.scope === "org" && <div className="form wide">
-        <label className="check"><input type="checkbox" checked={s.allowSignup} onChange={(e) => { setSaved(false); setS({ ...s, allowSignup: e.target.checked }); }} /> Anyone can create an attendee account</label>
-        <label className="check"><input type="checkbox" checked={s.allowGuestRegistration} onChange={(e) => { setSaved(false); setS({ ...s, allowGuestRegistration: e.target.checked }); }} /> Guests can register with just a name and email (no account)</label>
-      </div>}
+      <h2 className="section">Permissions by role</h2>
       <div className="matrix-wrap">
         <table className="matrix">
           <thead>
@@ -144,7 +140,7 @@ function Permissions({ org }) {
       </div>
       <p className="hint">{s.scope === "org" ? "Guests who register without an account use the attendee column. " : ""}The top admin role is locked so you can't lock yourself out.</p>
       {error && <p className="error">{error}</p>}
-      <button className="btn" onClick={save}>Save permission settings</button> {saved && <span className="muted">Saved.</span>}
+      <button className="btn" onClick={save}>Save permissions</button> {saved && <span className="muted">Saved.</span>}
     </>
   );
 }

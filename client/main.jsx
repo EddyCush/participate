@@ -9,6 +9,7 @@ import Login from "./pages/Login.jsx";
 import Account from "./pages/Account.jsx";
 import Users from "./pages/Users.jsx";
 import Platform from "./pages/Platform.jsx";
+import OrgSettings from "./pages/OrgSettings.jsx";
 import { PublicEvent } from "./pages/Events.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
@@ -62,7 +63,8 @@ function Sidebar({ hash, open, onClose }) {
           {staff
             ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
             : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
-          {people && <NavItem to="#/admin/users" icon="users" hash={hash}>People and permissions</NavItem>}
+          {people && <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>}
+          {people && <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>}
         </nav>
         <div className="side-foot">
           {user ? (
@@ -96,6 +98,7 @@ function App() {
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
   else if (parts[0] === "platform") page = <Platform />;
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
+  else if (parts[0] === "admin" && parts[1] === "settings") page = <OrgSettings />;
   else if (parts[0] === "admin") page = <Admin />;
   else if (parts[0] === "account") page = <Account />;
   else if (parts[0] === "login") page = user ? <Account /> : <Login />;

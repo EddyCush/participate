@@ -576,6 +576,26 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
     }
 
+    // ----- this organisation's own settings -----
+    if (path === "/api/org") {
+      const scope = userScope(req, m !== "GET");
+      if (!scope.orgId) throw new HttpError(400, "Choose an organisation first");
+      const org = orgOf(scope.orgId);
+      const view = () => { const { allowSignup, allowGuestRegistration } = orgSettings(org.id); return { id: org.id, name: org.name, slug: org.slug, allowSignup, allowGuestRegistration }; };
+      if (m === "GET") return send(res, 200, view());
+      if (m === "PATCH") {
+        const b = await readBody(req);
+        if (b.name !== undefined) {
+          const name = clip(b.name, 80);
+          if (!name) throw new HttpError(400, "Organisation name is required");
+          org.name = name;
+        }
+        org.settings = normaliseSettings({ ...orgSettings(org.id), ...(b.allowSignup !== undefined && { allowSignup: !!b.allowSignup }), ...(b.allowGuestRegistration !== undefined && { allowGuestRegistration: !!b.allowGuestRegistration }) });
+        store.save();
+        return send(res, 200, view());
+      }
+    }
+
     // ----- organisations (layer 2) -----
     if (m === "GET" && path === "/api/orgs") return send(res, 200, activeOrgs().map(publicOrg));
 
