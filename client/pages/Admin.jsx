@@ -65,6 +65,16 @@ function Console({ canCreate, eventId }) {
     URL.revokeObjectURL(url);
   }
 
+  if (editing) {
+    return (
+      <section>
+        <p className="small"><a href="#" onClick={(e) => { e.preventDefault(); setEditing(null); }}>← Back to webinars</a></p>
+        <h1>Customise · {editing.title}</h1>
+        <WebinarForm initial={editing} events={events} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />
+      </section>
+    );
+  }
+
   return (
     <section>
       <div className="bar">
@@ -114,14 +124,6 @@ function Console({ canCreate, eventId }) {
             </li>
           ))}
         </ul>
-      )}
-
-      {editing && (
-        <div className="modal" onClick={() => setEditing(null)}>
-          <div className="modal-body wide" onClick={(e) => e.stopPropagation()}>
-            <WebinarForm initial={editing} events={events} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />
-          </div>
-        </div>
       )}
 
       {registrants && (
