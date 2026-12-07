@@ -10,13 +10,14 @@ const toLocalInput = (iso) => {
 export const SWATCHES = ["#8b7cff", "#4de3ff", "#ff6b9d", "#ffb84d", "#4ade80", "#f43f5e"];
 
 /** Create a webinar, or (with `initial`) customise one that already exists. */
-export default function WebinarForm({ initial, onSaved, onCancel }) {
+export default function WebinarForm({ initial, eventId = null, events = [], onSaved, onCancel }) {
   const { config, can, user } = useAuth();
   const editing = !!initial;
   const base = {
     title: "", description: "", agenda: "", host: user?.name || "",
     startsAt: toLocalInput(new Date(Date.now() + 86400000)), streamUrl: "", streamMode: "embed",
     accent: "", coverUrl: "", welcomeMessage: "", thankYouMessage: "", replayUrl: "",
+    eventId,
     chatEnabled: true, qaEnabled: true, showRegistered: true, registrationOpen: true, maxAttendees: 0,
   };
   const [f, setF] = useState(editing ? { ...base, ...initial, startsAt: toLocalInput(initial.startsAt), streamUrl: initial.streamUrl || "", maxAttendees: initial.maxAttendees || 0 } : base);
@@ -32,7 +33,7 @@ export default function WebinarForm({ initial, onSaved, onCancel }) {
     setBusy(true);
     setErr("");
     const body = {
-      title: f.title, description: f.description, agenda: f.agenda, host: f.host, startsAt: new Date(f.startsAt).toISOString(),
+      eventId: f.eventId || null, title: f.title, description: f.description, agenda: f.agenda, host: f.host, startsAt: new Date(f.startsAt).toISOString(),
       streamUrl: f.streamUrl, streamMode: f.streamMode, accent: f.accent, coverUrl: f.coverUrl, welcomeMessage: f.welcomeMessage,
       thankYouMessage: f.thankYouMessage, replayUrl: f.replayUrl, chatEnabled: f.chatEnabled, qaEnabled: f.qaEnabled,
       showRegistered: f.showRegistered, registrationOpen: f.registrationOpen, maxAttendees: Number(f.maxAttendees) || 0,
@@ -54,6 +55,9 @@ export default function WebinarForm({ initial, onSaved, onCancel }) {
 
       <fieldset>
         <legend>Basics</legend>
+        {editing && events.length > 0 && (
+          <label>Event<select value={f.eventId || ""} onChange={set("eventId")}><option value="">No event</option>{events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+        )}
         <label>Title<input value={f.title} onChange={set("title")} required maxLength={120} /></label>
         <div className="two">
           <label>Host name<input value={f.host} onChange={set("host")} maxLength={80} /></label>

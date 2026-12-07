@@ -392,6 +392,40 @@ test("ordinary Vimeo and YouTube page links are converted to embeddable players"
   assert.equal(await mk("https://player.vimeo.com/video/42"), "https://player.vimeo.com/video/42");
 });
 
+test("events group webinars inside an organisation", async () => {
+  const host = await makeUser("host", "Evie");
+  const att = await makeUser("attendee", "Ari");
+  assert.equal((await att.c.call("/api/admin/events", { method: "POST", body: { name: "Nope" } })).status, 403);
+  assert.equal((await host.c.call("/api/admin/events", { method: "POST", body: { name: "" } })).status, 400);
+  assert.equal((await host.c.call("/api/admin/events", { method: "POST", body: { name: "Bad", startsOn: "2030-02-02", endsOn: "2030-02-01" } })).status, 400);
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Summit 2030", description: "Two days", startsOn: "2030-03-01", endsOn: "2030-03-02" } })).json;
+  assert.equal(ev.orgId, ORG.id);
+
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "Keynote", startsAt: "2030-03-01T10:00:00Z", eventId: ev.id } })).json;
+  assert.equal(w.eventId, ev.id);
+  assert.equal((await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "X", startsAt: "2030-03-01T10:00:00Z", eventId: "nope" } })).status, 400);
+  const pub = (await newClient().call(`/api/webinars/${w.id}`)).json;
+  assert.equal(pub.eventName, "Summit 2030");
+  const page = (await newClient().call(`/api/events/${ev.id}`)).json;
+  assert.equal(page.webinars.length, 1);
+  assert.equal((await host.c.call("/api/admin/events")).json.find((e) => e.id === ev.id).webinars, 1);
+
+  // another organisation can't see or reuse it
+  const other = (await admin.call("/api/platform/orgs", { method: "POST", body: { name: "Other Co", adminName: "Oz", adminEmail: "oz@other.test", adminPassword: PW } })).json;
+  const oc = newClient();
+  await oc.call("/api/auth/login", { method: "POST", body: { email: "oz@other.test", password: PW } });
+  assert.equal((await oc.call("/api/admin/events")).json.length, 0);
+  assert.equal((await oc.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { name: "Hijack" } })).status, 403);
+  assert.equal((await oc.call("/api/admin/webinars", { method: "POST", body: { title: "Y", startsAt: "2030-03-01T10:00:00Z", eventId: ev.id } })).status, 400);
+  assert.equal((await admin.call("/api/admin/events", { headers: { "X-Org": "all" } })).json.some((e) => e.id === ev.id), true, "platform sees all events");
+  assert.equal((await admin.call("/api/platform/orgs")).json.find((o) => o.id === other.id).events, 0);
+
+  // deleting an event keeps its webinars
+  assert.equal((await host.c.call(`/api/admin/events/${ev.id}`, { method: "DELETE" })).status, 200);
+  assert.equal((await newClient().call(`/api/webinars/${w.id}`)).json.eventId, null);
+  assert.equal((await newClient().call(`/api/events/${ev.id}`)).status, 404);
+});
+
 test("livekit token is a valid HS256 JWT with the right grants", () => {
   const t = signLiveKitToken({ apiKey: "k", apiSecret: "s3cret", room: "r1", identity: "host", name: "Sam", canPublish: true, now: 1_700_000_000_000 });
   const [h, p, sig] = t.split(".");

@@ -20,7 +20,7 @@ export default function PlatformHome() {
   const active = useMemo(() => (orgs || []).filter((o) => !o.disabled), [orgs]);
   const foundOrgs = useMemo(() => active.filter((o) => !term || `${o.name} ${o.slug}`.toLowerCase().includes(term)), [active, term]);
   const foundWebinars = useMemo(
-    () => (webinars || []).filter((w) => term && `${w.title} ${w.host} ${w.orgName} ${w.description}`.toLowerCase().includes(term)),
+    () => (webinars || []).filter((w) => term && `${w.title} ${w.host} ${w.orgName} ${w.eventName} ${w.description}`.toLowerCase().includes(term)),
     [webinars, term],
   );
 
@@ -56,7 +56,7 @@ export default function PlatformHome() {
                   <div>
                     <StatusBadge status={w.status} />
                     <h3>{w.title}</h3>
-                    <p className="muted small"><span className="org-tag" style={{ margin: 0 }}>{w.orgName}</span> · {fmtDate(w.startsAt)}{w.host && ` · ${w.host}`}</p>
+                    <p className="muted small"><span className="org-tag" style={{ margin: 0 }}>{w.orgName}</span>{w.eventName && ` › ${w.eventName}`} · {fmtDate(w.startsAt)}{w.host && ` · ${w.host}`}</p>
                   </div>
                   <div className="btns">
                     <a className="btn small ghost" href={`#/w/${w.id}`}>Open page</a>
@@ -79,7 +79,7 @@ export default function PlatformHome() {
               <h3>{o.name} {o.live > 0 && <span className="badge live">{o.live} live</span>}</h3>
               <p className="muted small">{o.webinars} webinars · {o.users} users · {o.registrations} registrations</p>
               <div className="btns">
-                <button className="btn small" onClick={() => open(o, "#/admin")}>Webinars</button>
+                <button className="btn small" onClick={() => open(o, "#/admin")}>Events</button>
                 <button className="btn small ghost" onClick={() => open(o, "#/admin/users")}>People</button>
                 <a className="btn small ghost" href={`#/o/${o.slug}`}>Public page</a>
               </div>

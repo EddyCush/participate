@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   "chat.post": "Post chat messages",
   "questions.ask": "Ask questions",
   "questions.vote": "Upvote questions",
+  "events.manage": "Create, edit and delete events (groups of webinars)",
   "users.manage": "Manage users, roles and permission settings",
 };
 export const ROLES = ["admin", "host", "moderator", "attendee"]; // roles inside an organisation
@@ -44,7 +45,7 @@ export function normalisePlatformSettings(input = {}) {
 const ATTENDEE = ["chat.post", "questions.ask", "questions.vote"];
 export const DEFAULT_ROLE_PERMISSIONS = {
   admin: Object.keys(PERMISSIONS),
-  host: ["webinars.create", "webinars.manage_own", "registrants.view", "stream.broadcast", ...ATTENDEE],
+  host: ["events.manage", "webinars.create", "webinars.manage_own", "registrants.view", "stream.broadcast", ...ATTENDEE],
   moderator: ["chat.moderate", ...ATTENDEE],
   attendee: [...ATTENDEE],
 };

@@ -61,7 +61,7 @@ export default function Platform() {
                 <p className="muted small">Public page: <code>#/o/{o.slug}</code></p>
               </div>
               <div className="btns">
-                <button className="btn small" onClick={() => open(o, "#/admin")}>Webinars</button>
+                <button className="btn small" onClick={() => open(o, "#/admin")}>Events</button>
                 <button className="btn small ghost" onClick={() => open(o, "#/admin/users")}>Users</button>
                 {canManage && <button className="btn small ghost" onClick={() => rename(o)}>Rename</button>}
                 {canManage && <button className="btn small ghost" onClick={() => toggle(o)}>{o.disabled ? "Enable" : "Disable"}</button>}

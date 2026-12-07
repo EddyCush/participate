@@ -204,3 +204,4 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .sr { position: absolute; left: -9999px; }
 .org-card { display: grid; gap: 8px; align-content: start; }
 .org-card h3 { margin: 0; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }

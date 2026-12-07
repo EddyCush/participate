@@ -4,25 +4,26 @@ import { useAuth } from "../auth.jsx";
 import { StatusBadge } from "./Home.jsx";
 import Login from "./Login.jsx";
 import WebinarForm from "./WebinarForm.jsx";
+import Events, { eventDates } from "./Events.jsx";
 
-export default function Admin() {
+export default function Admin({ eventId }) {
   const { user, can, loading, isPlatform } = useAuth();
   if (loading) return <p className="muted">Loading…</p>;
-  if (!user) return <Login next="#/admin" />;
+  if (!user) return <Login next={eventId ? `#/admin/e/${eventId}` : "#/admin"} />;
   const canCreate = can("webinars.create");
   const canManage = can("webinars.manage_own") || can("webinars.manage_all");
   if (!isPlatform && !canCreate && !canManage) {
     return (
       <section>
-        <h1>Webinars</h1>
+        <h1>Events</h1>
         <p className="notice">Your account ({user.role}) can't create or run webinars. Ask an admin to change your role if you need to.</p>
       </section>
     );
   }
-  return <Console canCreate={canCreate} />;
+  return eventId ? <Console key={eventId} canCreate={canCreate} eventId={eventId} /> : <Events />;
 }
 
-function Console({ canCreate }) {
+function Console({ canCreate, eventId }) {
   const { can, isPlatform, activeOrg, orgs } = useAuth();
   const manage = can("webinars.manage_own") || can("webinars.manage_all");
   const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
@@ -31,9 +32,11 @@ function Console({ canCreate }) {
   const [registrants, setRegistrants] = useState(null);
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
-  const orgName = orgs.find((o) => o.id === activeOrg)?.name;
+  const [events, setEvents] = useState([]);
+  const event = events.find((e) => e.id === eventId);
+  const loose = eventId === "none";
 
-  const load = () => api("/api/admin/webinars").then(setList).catch((e) => setError(e.message));
+  const load = () => Promise.all([api("/api/admin/webinars"), api("/api/admin/events")]).then(([ws, evs]) => { setEvents(evs); setList(ws.filter((w) => (loose ? !w.eventId : w.eventId === eventId))); }).catch((e) => setError(e.message));
   useEffect(() => { setList(null); load(); }, [activeOrg]);
 
   const act = async (fn) => {
@@ -60,15 +63,20 @@ function Console({ canCreate }) {
   return (
     <section>
       <div className="bar">
-        <h1>Webinars{isPlatform ? ` · ${inOrg ? orgName : "all organisations"}` : ""}</h1>
+        <div>
+          <p className="small"><a href="#/admin">← Events</a></p>
+          <h1>{loose ? "Webinars without an event" : event?.name || "Event"}</h1>
+          {event && <p className="muted small">{[isPlatform && event.orgName, eventDates(event)].filter(Boolean).join(" · ")}</p>}
+        </div>
         {canCreate && <button className="btn" disabled={!inOrg} onClick={() => setCreating((v) => !v)}>{creating ? "Close" : "+ Create webinar"}</button>}
       </div>
+      {event?.description && <p className="desc">{event.description}</p>}
       {error && <p className="error">{error}</p>}
 
-      {canCreate && creating && inOrg && <WebinarForm onSaved={() => { setCreating(false); load(); }} onCancel={() => setCreating(false)} />}
+      {canCreate && creating && inOrg && <WebinarForm eventId={loose ? null : eventId} events={events} onSaved={() => { setCreating(false); load(); }} onCancel={() => setCreating(false)} />}
       {canCreate && !inOrg && <p className="notice">Choose an organisation in the menu on the left to create a webinar for it.</p>}
 
-      {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars yet.{canCreate && inOrg && " Use “Create webinar” to add the first."}</p> : (
+      {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars in this event yet.{canCreate && inOrg && " Use “Create webinar” to add the first."}</p> : (
         <ul className="admin-list">
           {list.map((w) => (
             <li key={w.id} className="card row-card">
@@ -97,7 +105,7 @@ function Console({ canCreate }) {
       {editing && (
         <div className="modal" onClick={() => setEditing(null)}>
           <div className="modal-body wide" onClick={(e) => e.stopPropagation()}>
-            <WebinarForm initial={editing} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />
+            <WebinarForm initial={editing} events={events} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />
           </div>
         </div>
       )}

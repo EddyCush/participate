@@ -39,6 +39,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   db.sessions ||= [];
   db.settings ||= {};
   db.orgs ||= [];
+  db.events ||= [];
   db.platform ||= {};
   const streams = new Map(); // webinarId -> Set<res>
   const loginIpLimit = createLimiter(40, 15 * 60 * 1000);
@@ -62,6 +63,16 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     db.schema = 2;
     store.save();
   }
+  // Schema 3 adds events between organisations and webinars: hosts of existing organisations get the new permission.
+  if (db.schema < 3) {
+    for (const o of db.orgs) {
+      const host = o.settings?.rolePermissions?.host;
+      if (Array.isArray(host) && !host.includes("events.manage")) host.push("events.manage");
+    }
+    db.schema = 3;
+    store.save();
+  }
+  const eventOf = (id) => db.events.find((e) => e.id === id);
 
   // ---------- permissions ----------
   const orgSettings = (orgId) => normaliseSettings(orgOf(orgId)?.settings);
@@ -139,6 +150,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     orgId: w.orgId,
     orgName: orgOf(w.orgId)?.name || "",
     orgSlug: orgOf(w.orgId)?.slug || "",
+    eventId: w.eventId || null,
+    eventName: eventOf(w.eventId)?.name || "",
     title: w.title,
     description: w.description,
     host: w.host,
@@ -159,6 +172,35 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     maxAttendees: w.maxAttendees || 0,
     spotsLeft: w.maxAttendees ? Math.max(0, w.maxAttendees - regCount(w)) : null,
   });
+
+  const publicEvent = (e) => ({
+    id: e.id, orgId: e.orgId, orgName: orgOf(e.orgId)?.name || "", orgSlug: orgOf(e.orgId)?.slug || "",
+    name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
+  });
+  const day = (v, label) => {
+    const s = clip(v, 10);
+    if (!s) return "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || isNaN(new Date(s))) throw new HttpError(400, `${label} must be a date`);
+    return s;
+  };
+  const applyEvent = (ev, b, creating) => {
+    if (creating || b.name !== undefined) {
+      const name = clip(b.name, 120);
+      if (!name) throw new HttpError(400, "Event name is required");
+      ev.name = name;
+    }
+    if (b.description !== undefined) ev.description = clip(b.description, 2000);
+    if (b.startsOn !== undefined) ev.startsOn = day(b.startsOn, "Start date");
+    if (b.endsOn !== undefined) ev.endsOn = day(b.endsOn, "End date");
+    if (ev.startsOn && ev.endsOn && ev.endsOn < ev.startsOn) throw new HttpError(400, "The end date can't be before the start date");
+  };
+  /** A webinar may sit inside an event of its own organisation (or none). */
+  const checkEvent = (id, orgId) => {
+    if (!id) return null;
+    const ev = eventOf(String(id));
+    if (!ev || ev.orgId !== orgId) throw new HttpError(400, "That event doesn't belong to this organisation");
+    return ev.id;
+  };
 
   /** Validates and applies the customisation fields (appearance, experience, registration) on create and edit. */
   const httpsLink = (v, label) => {
@@ -543,6 +585,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         ...publicOrg(o), disabled: !!o.disabled, createdAt: o.createdAt,
         users: db.users.filter((u) => u.orgId === o.id).length,
         admins: db.users.filter((u) => u.orgId === o.id && u.role === "admin").map((u) => ({ name: u.name, email: u.email })),
+        events: db.events.filter((e) => e.orgId === o.id).length,
         webinars: db.webinars.filter((w) => w.orgId === o.id).length,
         live: db.webinars.filter((w) => w.orgId === o.id && w.status === "live").length,
         registrations: db.registrations.filter((r) => db.webinars.some((w) => w.id === r.webinarId && w.orgId === o.id)).length,
@@ -714,6 +757,55 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       return send(res, 200, q);
     }
 
+    // ----- events (layer 3): groups of webinars inside an organisation -----
+    if (m === "GET" && (p = path.match(/^\/api\/events\/([\w-]+)$/))) {
+      const ev = eventOf(p[1]);
+      if (!ev || orgOf(ev.orgId)?.disabled) throw new HttpError(404, "Event not found");
+      const list = db.webinars.filter((w) => w.eventId === ev.id).map(publicWebinar).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+      return send(res, 200, { ...publicEvent(ev), webinars: list });
+    }
+
+    if (path === "/api/admin/events" || path.startsWith("/api/admin/events/")) {
+      if (!req.user) throw new HttpError(401, "Please sign in");
+      if (m === "GET" && path === "/api/admin/events") {
+        const orgId = ctxOrg(req);
+        const list = db.events
+          .filter((e) => !orgId || e.orgId === orgId)
+          .filter((e) => hasPlat(req.user, "platform.view_all") || (!isPlatformRole(req.user.role) && req.user.orgId === e.orgId && (has(req.user, "events.manage", e.orgId) || has(req.user, "webinars.create", e.orgId) || has(req.user, "webinars.manage_own", e.orgId))))
+          .map((e) => ({
+            ...publicEvent(e),
+            webinars: db.webinars.filter((w) => w.eventId === e.id).length,
+            live: db.webinars.filter((w) => w.eventId === e.id && w.status === "live").length,
+          }));
+        return send(res, 200, list);
+      }
+      if (m === "POST" && path === "/api/admin/events") {
+        const orgId = ctxOrg(req, { required: true });
+        need(req.user, "events.manage", orgId);
+        const ev = { id: randomUUID().slice(0, 8), orgId, ownerId: req.user.id, createdAt: new Date().toISOString() };
+        applyEvent(ev, await readBody(req), true);
+        db.events.push(ev);
+        store.save();
+        return send(res, 201, publicEvent(ev));
+      }
+      if ((p = path.match(/^\/api\/admin\/events\/([\w-]+)$/))) {
+        const ev = eventOf(p[1]);
+        if (!ev) throw new HttpError(404, "Event not found");
+        need(req.user, "events.manage", ev.orgId);
+        if (m === "PATCH") {
+          applyEvent(ev, await readBody(req), false);
+          store.save();
+          return send(res, 200, publicEvent(ev));
+        }
+        if (m === "DELETE") {
+          for (const w of db.webinars) if (w.eventId === ev.id) w.eventId = null; // webinars are kept, just ungrouped
+          db.events.splice(db.events.indexOf(ev), 1);
+          store.save();
+          return send(res, 200, { ok: true });
+        }
+      }
+    }
+
     // ----- host / moderator endpoints (permission checked per webinar) -----
     if (path.startsWith("/api/admin")) {
       if (!req.user) throw new HttpError(401, "Please sign in");
@@ -745,6 +837,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           streamUrl: validStreamUrl(clip(b.streamUrl, 500)),
           streamMode: mode,
           status: "scheduled",
+          eventId: checkEvent(b.eventId, orgId),
         };
         applyCustom(w, b);
         db.webinars.push(w);
@@ -771,6 +864,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
             if (w.streamMode === "livekit") need(req.user, "stream.broadcast", w.orgId);
           }
           applyCustom(w, b);
+          if (b.eventId !== undefined) w.eventId = checkEvent(b.eventId, w.orgId);
           if (b.status !== undefined) {
             if (!["scheduled", "live", "ended"].includes(b.status)) throw new HttpError(400, "Invalid status");
             w.status = b.status;

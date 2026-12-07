@@ -9,6 +9,7 @@ import Login from "./pages/Login.jsx";
 import Account from "./pages/Account.jsx";
 import Users from "./pages/Users.jsx";
 import Platform from "./pages/Platform.jsx";
+import { PublicEvent } from "./pages/Events.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
 
@@ -59,7 +60,7 @@ function Sidebar({ hash, open, onClose }) {
           )}
           <p className={`nav-label ${isPlatform ? "" : "first"}`}>{isPlatform ? "Organisation work" : "Work"}</p>
           {staff
-            ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
+            ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
             : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
           {people && <NavItem to="#/admin/users" icon="users" hash={hash}>People and permissions</NavItem>}
         </nav>
@@ -89,6 +90,8 @@ function App() {
   else if (parts[0] === "w" && parts[1]) page = <Detail key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "room" && parts[1]) page = <Room key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "join" && parts[1]) page = <Join key={parts[1]} id={parts[1]} token={parts[2]} />;
+  else if (parts[0] === "e" && parts[1]) page = <PublicEvent key={parts[1]} id={parts[1]} />;
+  else if (parts[0] === "admin" && parts[1] === "e" && parts[2]) page = <Admin key={parts[2]} eventId={parts[2]} />;
   else if (parts[0] === "o" && parts[1]) page = <Home key={parts[1]} orgSlug={parts[1]} />;
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
   else if (parts[0] === "platform") page = <Platform />;

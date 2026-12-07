@@ -36,7 +36,7 @@ export default function Detail({ id }) {
   return (
     <section className="detail" style={w.accent ? { "--accent": w.accent, "--accent-2": w.accent } : undefined}>
       {w.coverUrl && <img className="cover" src={w.coverUrl} alt="" referrerPolicy="no-referrer" />}
-      <p className="org-line"><a href={`#/o/${w.orgSlug}`}>{w.orgName}</a></p>
+      <p className="org-line"><a href={`#/o/${w.orgSlug}`}>{w.orgName}</a>{w.eventName && <> › <a href={`#/e/${w.eventId}`}>{w.eventName}</a></>}</p>
       <StatusBadge status={w.status} />
       <h1>{w.title}</h1>
       <p className="muted">{fmtDate(w.startsAt)}{w.host && ` · Hosted by ${w.host}`} {w.registered !== null && ` · ${w.registered} registered`}{w.spotsLeft !== null && w.status !== "ended" && ` · ${w.spotsLeft} spots left`}</p>
