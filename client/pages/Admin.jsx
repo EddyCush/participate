@@ -3,12 +3,7 @@ import { api, fmtDate } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { StatusBadge } from "./Home.jsx";
 import Login from "./Login.jsx";
-
-const toLocalInput = (iso) => {
-  const d = new Date(iso);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
-};
+import WebinarForm from "./WebinarForm.jsx";
 
 export default function Admin() {
   const { user, can, loading, isPlatform } = useAuth();
@@ -34,6 +29,7 @@ function Console({ canCreate }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const [registrants, setRegistrants] = useState(null);
+  const [editing, setEditing] = useState(null);
 
   const load = () => api("/api/admin/webinars").then(setList).catch((e) => setError(e.message));
   useEffect(() => { setList(null); load(); }, [activeOrg]);
@@ -89,11 +85,20 @@ function Console({ canCreate }) {
                 <a className="btn small ghost" href={`#/room/${w.id}`}>Open room</a>
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => showRegistrants(w)}>Registrants</button>}
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => downloadCsv(w)}>CSV</button>}
+                {manage && <button className="btn small ghost" onClick={() => setEditing(w)}>Customize</button>}
                 {manage && <button className="btn small ghost" onClick={() => remove(w)}>Delete</button>}
               </div>
             </li>
           ))}
         </ul>
+      )}
+
+      {editing && (
+        <div className="modal" onClick={() => setEditing(null)}>
+          <div className="modal-body wide" onClick={(e) => e.stopPropagation()}>
+            <WebinarForm initial={editing} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />
+          </div>
+        </div>
       )}
 
       {registrants && (
@@ -111,55 +116,5 @@ function Console({ canCreate }) {
         </div>
       )}
     </section>
-  );
-}
-
-function WebinarForm({ onSaved }) {
-  const { config, can, user } = useAuth();
-  const empty = { title: "", description: "", host: user?.name || "", startsAt: toLocalInput(new Date(Date.now() + 86400000)), streamUrl: "", streamMode: "embed" };
-  const [f, setF] = useState(empty);
-  const [err, setErr] = useState("");
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const canBroadcast = config.livekit && can("stream.broadcast");
-
-  async function submit(e) {
-    e.preventDefault();
-    try {
-      setErr("");
-      await api("/api/admin/webinars", { method: "POST", body: { ...f, startsAt: new Date(f.startsAt).toISOString() } });
-      setF(empty);
-      onSaved();
-    } catch (e2) {
-      setErr(e2.message);
-    }
-  }
-
-  return (
-    <form className="form" onSubmit={submit}>
-      <h2>Schedule a webinar</h2>
-      <label>Title<input value={f.title} onChange={set("title")} required maxLength={120} /></label>
-      <label>Host name<input value={f.host} onChange={set("host")} maxLength={80} /></label>
-      <label>Starts<input type="datetime-local" value={f.startsAt} onChange={set("startsAt")} required /></label>
-      <label>Description<textarea value={f.description} onChange={set("description")} rows={3} maxLength={2000} /></label>
-      <label>
-        How will you present?
-        <select value={f.streamMode} onChange={set("streamMode")}>
-          <option value="embed">Embed a YouTube / Vimeo stream</option>
-          <option value="livekit" disabled={!canBroadcast}>Broadcast from this browser{canBroadcast ? "" : config.livekit ? " (your role can't broadcast)" : " (not configured on this server)"}</option>
-        </select>
-      </label>
-      {f.streamMode === "embed" ? (
-        <label>
-          Stream embed URL (https)
-          <input value={f.streamUrl} onChange={set("streamUrl")} placeholder="https://www.youtube.com/embed/VIDEO_ID" />
-          <span className="hint">Use the embed link from YouTube Live, Vimeo, etc. Shown to attendees only while live.</span>
-        </label>
-      ) : (
-        <p className="hint">After you click Go live, open the room and use Start camera / Share screen. Attendees watch in their browser.</p>
-      )}
-      <p className="hint">Email reminders: {config.email ? "on" : "off (not configured on this server)"}</p>
-      {err && <p className="error">{err}</p>}
-      <button className="btn">Create webinar</button>
-    </form>
   );
 }

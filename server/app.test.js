@@ -344,6 +344,43 @@ test("an existing single-tenant database is upgraded into a default organization
   srv.close();
 });
 
+test("webinars are fully customisable at creation and afterwards", async () => {
+  const host = await makeUser("host", "Cass");
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: {
+    title: "Styled", startsAt: "2030-01-01T10:00:00Z", agenda: "10:00 Hi\n10:30 Demo", accent: "#FF6B9D", coverUrl: "https://img.example.com/c.jpg",
+    welcomeMessage: "Hello!", thankYouMessage: "Thanks!", replayUrl: "https://example.com/replay", maxAttendees: 1, qaEnabled: false,
+  } })).json;
+  assert.equal(w.accent, "#ff6b9d");
+  const pub = (await newClient().call(`/api/webinars/${w.id}`)).json;
+  assert.equal(pub.agenda.split("\n").length, 2);
+  assert.equal(pub.spotsLeft, 1);
+  assert.equal(pub.qaEnabled, false);
+  assert.equal(pub.chatEnabled, true, "defaults stay on");
+
+  // validation
+  const bad = (b) => host.c.call(`/api/admin/webinars/${w.id}`, { method: "PATCH", body: b });
+  assert.equal((await bad({ accent: "red" })).status, 400);
+  assert.equal((await bad({ coverUrl: "http://insecure.example.com/x.jpg" })).status, 400);
+  assert.equal((await bad({ replayUrl: "javascript:alert(1)" })).status, 400);
+  assert.equal((await bad({ maxAttendees: -3 })).status, 400);
+
+  // limit and open/closed registration
+  const one = newClient();
+  assert.equal((await one.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "A", email: "a1@example.com" } })).status, 200);
+  assert.equal((await newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "B", email: "b1@example.com" } })).status, 400, "full");
+  assert.equal((await one.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "A", email: "a1@example.com" } })).status, 200, "existing registrant keeps their seat");
+  assert.equal((await bad({ maxAttendees: 0, registrationOpen: false })).status, 200);
+  assert.equal((await newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "C", email: "c1@example.com" } })).status, 400, "closed");
+
+  // chat / Q&A switches, and hiding the public count
+  await bad({ status: "live", chatEnabled: false, qaEnabled: true, showRegistered: false });
+  const t = { "X-Attendee-Token": (await one.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "A", email: "a1@example.com" } })).json.token };
+  assert.equal((await one.call(`/api/webinars/${w.id}/messages`, { method: "POST", headers: t, body: { text: "hi" } })).status, 403);
+  assert.equal((await one.call(`/api/webinars/${w.id}/questions`, { method: "POST", headers: t, body: { text: "why?" } })).status, 201);
+  assert.equal((await newClient().call(`/api/webinars/${w.id}`)).json.registered, null);
+  assert.equal((await host.c.call("/api/admin/webinars")).json.find((x) => x.id === w.id).registered, 1, "hosts still see the real count");
+});
+
 test("livekit token is a valid HS256 JWT with the right grants", () => {
   const t = signLiveKitToken({ apiKey: "k", apiSecret: "s3cret", room: "r1", identity: "host", name: "Sam", canPublish: true, now: 1_700_000_000_000 });
   const [h, p, sig] = t.split(".");

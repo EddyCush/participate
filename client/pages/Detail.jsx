@@ -34,15 +34,29 @@ export default function Detail({ id }) {
   if (!w) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
 
   return (
-    <section className="detail">
+    <section className="detail" style={w.accent ? { "--accent": w.accent, "--accent-2": w.accent } : undefined}>
+      {w.coverUrl && <img className="cover" src={w.coverUrl} alt="" referrerPolicy="no-referrer" />}
       <p className="org-line"><a href={`#/o/${w.orgSlug}`}>{w.orgName}</a></p>
       <StatusBadge status={w.status} />
       <h1>{w.title}</h1>
-      <p className="muted">{fmtDate(w.startsAt)}{w.host && ` · Hosted by ${w.host}`} · {w.registered} registered</p>
+      <p className="muted">{fmtDate(w.startsAt)}{w.host && ` · Hosted by ${w.host}`} {w.registered !== null && ` · ${w.registered} registered`}{w.spotsLeft !== null && w.status !== "ended" && ` · ${w.spotsLeft} spots left`}</p>
       <p className="desc">{w.description}</p>
+      {w.agenda && (
+        <div className="agenda">
+          <h2>Agenda</h2>
+          <ul className="plain">{w.agenda.split("\n").filter((l) => l.trim()).map((l, i) => <li key={i}>{l}</li>)}</ul>
+        </div>
+      )}
 
       {w.status === "ended" ? (
-        <p className="notice">This webinar has ended.</p>
+        <div className="notice">
+          <p>{w.thankYouMessage || "This webinar has ended."}</p>
+          {w.replayUrl && <a className="btn" href={w.replayUrl} target="_blank" rel="noopener noreferrer">Watch the replay</a>}
+        </div>
+      ) : !registered && !w.registrationOpen ? (
+        <p className="notice">Registration for this webinar is closed.</p>
+      ) : !registered && w.spotsLeft === 0 ? (
+        <p className="notice">This webinar is full.</p>
       ) : registered ? (
         <div className="notice ok">
           <p>You're registered.{w.status === "live" ? " The webinar is live now." : " The room opens when the host goes live."}</p>

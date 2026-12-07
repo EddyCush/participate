@@ -133,6 +133,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const scopeAdminRole = (scope) => (scope.orgId ? "admin" : "platform_admin");
   const activeAdmins = (scope) => db.users.filter((u) => inScope(u, scope) && u.role === scopeAdminRole(scope) && !u.disabled);
 
+  const regCount = (w) => db.registrations.filter((r) => r.webinarId === w.id).length;
   const publicWebinar = (w) => ({
     id: w.id,
     orgId: w.orgId,
@@ -144,8 +145,51 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     startsAt: w.startsAt,
     status: w.status,
     streamMode: w.streamMode || "embed",
-    registered: db.registrations.filter((r) => r.webinarId === w.id).length,
+    registered: w.showRegistered === false ? null : regCount(w),
+    agenda: w.agenda || "",
+    coverUrl: w.coverUrl || "",
+    accent: w.accent || "",
+    welcomeMessage: w.welcomeMessage || "",
+    thankYouMessage: w.thankYouMessage || "",
+    replayUrl: w.replayUrl || "",
+    chatEnabled: w.chatEnabled !== false,
+    qaEnabled: w.qaEnabled !== false,
+    showRegistered: w.showRegistered !== false,
+    registrationOpen: w.registrationOpen !== false,
+    maxAttendees: w.maxAttendees || 0,
+    spotsLeft: w.maxAttendees ? Math.max(0, w.maxAttendees - regCount(w)) : null,
   });
+
+  /** Validates and applies the customisation fields (appearance, experience, registration) on create and edit. */
+  const httpsLink = (v, label) => {
+    const s = clip(v, 500);
+    if (!s) return "";
+    try {
+      const u = new URL(s);
+      if (u.protocol !== "https:") throw 0;
+      return u.href;
+    } catch {
+      throw new HttpError(400, `${label} must be a valid https:// link`);
+    }
+  };
+  const applyCustom = (w, b) => {
+    if (b.agenda !== undefined) w.agenda = clip(b.agenda, 3000);
+    if (b.coverUrl !== undefined) w.coverUrl = httpsLink(b.coverUrl, "The cover image");
+    if (b.replayUrl !== undefined) w.replayUrl = httpsLink(b.replayUrl, "The replay link");
+    if (b.accent !== undefined) {
+      const a = clip(b.accent, 7);
+      if (a && !/^#[0-9a-fA-F]{6}$/.test(a)) throw new HttpError(400, "Accent colour must look like #8b7cff");
+      w.accent = a.toLowerCase();
+    }
+    if (b.welcomeMessage !== undefined) w.welcomeMessage = clip(b.welcomeMessage, 300);
+    if (b.thankYouMessage !== undefined) w.thankYouMessage = clip(b.thankYouMessage, 500);
+    for (const k of ["chatEnabled", "qaEnabled", "showRegistered", "registrationOpen"]) if (b[k] !== undefined) w[k] = !!b[k];
+    if (b.maxAttendees !== undefined) {
+      const n = Math.floor(Number(b.maxAttendees) || 0);
+      if (n < 0 || n > 100000) throw new HttpError(400, "Attendee limit must be between 0 and 100000 (0 means no limit)");
+      w.maxAttendees = n;
+    }
+  };
 
   /** Who is calling a room endpoint: staff (can manage/moderate), or a registered attendee (account or guest token). */
   const identify = (req, url, w) => {
@@ -549,6 +593,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
       let reg = db.registrations.find((r) => r.webinarId === w.id && r.email === email);
       if (!reg) {
+        if (w.registrationOpen === false) throw new HttpError(400, "Registration for this webinar is closed");
+        if (w.maxAttendees && regCount(w) >= w.maxAttendees) throw new HttpError(400, "This webinar is full");
         reg = { id: randomUUID(), webinarId: w.id, name, email, token: randomBytes(18).toString("hex"), at: new Date().toISOString() };
         db.registrations.push(reg);
         store.save();
@@ -606,6 +652,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       const w = getWebinar(p[1]);
       const who = identify(req, url, w);
       if (!who.perms.has("chat.post")) throw new HttpError(403, "You don't have permission to chat");
+      if (w.chatEnabled === false) throw new HttpError(403, "Chat is turned off for this webinar");
       if (w.status !== "live") throw new HttpError(400, "Chat is open while the webinar is live");
       throttle("m:" + who.token);
       const text = clip((await readBody(req)).text, 500);
@@ -621,6 +668,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       const w = getWebinar(p[1]);
       const who = identify(req, url, w);
       if (!who.perms.has("questions.ask")) throw new HttpError(403, "You don't have permission to ask questions");
+      if (w.qaEnabled === false) throw new HttpError(403, "Q&A is turned off for this webinar");
       if (w.status === "ended") throw new HttpError(400, "Q&A is closed");
       throttle("q:" + who.token, 2000);
       const text = clip((await readBody(req)).text, 300);
@@ -653,7 +701,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (m === "GET" && path === "/api/admin/webinars") {
         const orgId = ctxOrg(req);
         const list = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && canSee(req.user, w));
-        return send(res, 200, list.map((w) => ({ ...publicWebinar(w), streamUrl: w.streamUrl, ownerId: w.ownerId })).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)));
+        return send(res, 200, list.map((w) => ({ ...publicWebinar(w), registered: regCount(w), streamUrl: w.streamUrl, ownerId: w.ownerId })).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)));
       }
 
       if (m === "POST" && path === "/api/admin/webinars") {
@@ -678,6 +726,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           streamMode: mode,
           status: "scheduled",
         };
+        applyCustom(w, b);
         db.webinars.push(w);
         store.save();
         return send(res, 201, w);
@@ -701,6 +750,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
             w.streamMode = validMode(b.streamMode);
             if (w.streamMode === "livekit") need(req.user, "stream.broadcast", w.orgId);
           }
+          applyCustom(w, b);
           if (b.status !== undefined) {
             if (!["scheduled", "live", "ended"].includes(b.status)) throw new HttpError(400, "Invalid status");
             w.status = b.status;

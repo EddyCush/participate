@@ -49,15 +49,18 @@ export default function Room({ id }) {
 
   const { webinar: w, me } = state;
   const can = (p) => me.permissions.includes(p);
+  const chatOn = w.chatEnabled, qaOn = w.qaEnabled;
+  const shownTab = !chatOn ? "qa" : !qaOn ? "chat" : tab;
 
   return (
-    <div className="room">
+    <div className="room" style={w.accent ? { "--accent": w.accent, "--accent-2": w.accent } : undefined}>
       <div className="stage">
         <div className="stage-head">
           <h1>{w.title}</h1>
           <StatusBadge status={w.status} />
           <span className={`conn ${live ? "on" : ""}`}>{live ? "connected" : "reconnecting…"}</span>
         </div>
+        {w.welcomeMessage && w.status !== "ended" && <p className="welcome">{w.welcomeMessage}</p>}
         <div className="screen">
           {w.status === "live" && w.streamMode === "livekit" ? (
             <LiveVideo key={`${id}-live`} id={id} token={token} canBroadcast={me.canBroadcast} />
@@ -74,18 +77,22 @@ export default function Room({ id }) {
             <div className="placeholder">
               {w.status === "scheduled" && <p>Waiting for the host to start.<br />This page updates automatically.</p>}
               {w.status === "live" && <p>The webinar is live, but the host hasn't added a stream link.</p>}
-              {w.status === "ended" && <p>This webinar has ended. Thanks for joining!</p>}
+              {w.status === "ended" && <p>{w.thankYouMessage || "This webinar has ended. Thanks for joining!"}{w.replayUrl && <><br /><a className="btn small" href={w.replayUrl} target="_blank" rel="noopener noreferrer">Watch the replay</a></>}</p>}
             </div>
           )}
         </div>
       </div>
 
       <aside className="side">
-        <div className="tabs">
-          <button className={tab === "chat" ? "active" : ""} onClick={() => setTab("chat")}>Chat</button>
-          <button className={tab === "qa" ? "active" : ""} onClick={() => setTab("qa")}>Q&amp;A ({state.questions.filter((q) => !q.answered).length})</button>
-        </div>
-        {tab === "chat" ? (
+        {(chatOn || qaOn) && (
+          <div className="tabs">
+            {chatOn && <button className={shownTab === "chat" ? "active" : ""} onClick={() => setTab("chat")}>Chat</button>}
+            {qaOn && <button className={shownTab === "qa" ? "active" : ""} onClick={() => setTab("qa")}>Q&amp;A ({state.questions.filter((q) => !q.answered).length})</button>}
+          </div>
+        )}
+        {!chatOn && !qaOn ? (
+          <p className="muted pad">Chat and Q&amp;A are turned off for this webinar.</p>
+        ) : shownTab === "chat" ? (
           <Chat id={id} state={state} token={token} canPost={w.status === "live" && can("chat.post")} reason={can("chat.post") ? "Chat opens when the webinar is live" : "Chat is turned off for your account"} moderate={me.canModerate} />
         ) : (
           <QA id={id} state={state} setState={setState} token={token} moderate={me.canModerate} canAsk={w.status !== "ended" && can("questions.ask")} canVote={can("questions.vote")} />
