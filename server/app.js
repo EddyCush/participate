@@ -215,7 +215,27 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     return w;
   };
 
-  const embedUrl = (w) => (w.status === "live" && (w.streamMode || "embed") === "embed" ? w.streamUrl : "");
+  /** Turns normal Vimeo / YouTube page links into their embeddable player URLs (page links refuse to load inside an iframe). */
+  const toEmbedUrl = (raw) => {
+    let u;
+    try { u = new URL(raw); } catch { return raw; }
+    const host = u.hostname.replace(/^www\./, "");
+    const seg = u.pathname.split("/").filter(Boolean);
+    if (host === "vimeo.com") {
+      const i = seg.findIndex((s) => /^\d+$/.test(s));
+      if (i >= 0) {
+        const hash = /^[0-9a-f]{6,}$/i.test(seg[i + 1] || "") ? seg[i + 1] : u.searchParams.get("h");
+        return `https://player.vimeo.com/video/${seg[i]}${hash ? `?h=${hash}` : ""}`;
+      }
+    }
+    if (host === "youtu.be" && seg[0]) return `https://www.youtube.com/embed/${seg[0]}`;
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      if (seg[0] === "watch" && u.searchParams.get("v")) return `https://www.youtube.com/embed/${u.searchParams.get("v")}`;
+      if (["live", "shorts"].includes(seg[0]) && seg[1]) return `https://www.youtube.com/embed/${seg[1]}`;
+    }
+    return raw;
+  };
+  const embedUrl = (w) => (w.status === "live" && (w.streamMode || "embed") === "embed" && w.streamUrl ? toEmbedUrl(w.streamUrl) : "");
 
   // ---------- email ----------
   const when = (iso) => new Date(iso).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short", timeZone: "UTC" }) + " UTC";
@@ -272,7 +292,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     try {
       const p = new URL(u);
       if (p.protocol !== "https:") throw 0;
-      return p.href;
+      return toEmbedUrl(p.href);
     } catch {
       throw new HttpError(400, "Stream URL must be a valid https:// link (e.g. a YouTube or Vimeo embed URL)");
     }

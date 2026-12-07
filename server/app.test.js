@@ -381,6 +381,17 @@ test("webinars are fully customisable at creation and afterwards", async () => {
   assert.equal((await host.c.call("/api/admin/webinars")).json.find((x) => x.id === w.id).registered, 1, "hosts still see the real count");
 });
 
+test("ordinary Vimeo and YouTube page links are converted to embeddable players", async () => {
+  const host = await makeUser("host", "Vera");
+  const mk = async (streamUrl) => (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "V", startsAt: "2030-01-01T10:00:00Z", streamUrl } })).json.streamUrl;
+  assert.equal(await mk("https://vimeo.com/123456789"), "https://player.vimeo.com/video/123456789");
+  assert.equal(await mk("https://vimeo.com/123456789/abcdef1234"), "https://player.vimeo.com/video/123456789?h=abcdef1234");
+  assert.equal(await mk("https://vimeo.com/channels/staffpicks/123456789"), "https://player.vimeo.com/video/123456789");
+  assert.equal(await mk("https://www.youtube.com/watch?v=abc123"), "https://www.youtube.com/embed/abc123");
+  assert.equal(await mk("https://youtu.be/abc123"), "https://www.youtube.com/embed/abc123");
+  assert.equal(await mk("https://player.vimeo.com/video/42"), "https://player.vimeo.com/video/42");
+});
+
 test("livekit token is a valid HS256 JWT with the right grants", () => {
   const t = signLiveKitToken({ apiKey: "k", apiSecret: "s3cret", room: "r1", identity: "host", name: "Sam", canPublish: true, now: 1_700_000_000_000 });
   const [h, p, sig] = t.split(".");

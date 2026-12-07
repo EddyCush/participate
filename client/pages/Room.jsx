@@ -70,7 +70,7 @@ export default function Room({ id }) {
               src={w.streamUrl}
               allow="autoplay; fullscreen; picture-in-picture"
               allowFullScreen
-              referrerPolicy="no-referrer"
+              referrerPolicy="strict-origin-when-cross-origin"
               sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
             />
           ) : (
