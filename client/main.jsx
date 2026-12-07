@@ -10,6 +10,7 @@ import Account from "./pages/Account.jsx";
 import Users from "./pages/Users.jsx";
 import Platform from "./pages/Platform.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
+import { Icon } from "./icons.jsx";
 
 function useHash() {
   const [hash, setHash] = useState(location.hash || "#/");
@@ -21,13 +22,25 @@ function useHash() {
   return hash;
 }
 
-function Header() {
-  const { user, can, isPlatform, orgs, activeOrg, chooseOrg } = useAuth();
+function NavItem({ to, icon, children, hash, match }) {
+  const path = hash.replace(/^#/, "") || "/";
+  const active = match ? match(path) : path === to.replace(/^#/, "");
+  return <a className={`nav-item ${active ? "active" : ""}`} href={to} aria-current={active ? "page" : undefined}><Icon name={icon} size={17} /><span>{children}</span></a>;
+}
+
+function Sidebar({ hash, open, onClose }) {
+  const { user, can, isPlatform, orgs, activeOrg, chooseOrg, logout } = useAuth();
   const staff = isPlatform || can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
+  const people = isPlatform || can("users.manage");
+  const initials = (user?.name || "").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <header className="top">
-      <a className="brand" href="#/">Participate</a>
-      <nav>
+    <>
+      {open && <div className="scrim" onClick={onClose} />}
+      <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Main menu">
+        <div className="side-head">
+          <a className="brand" href="#/">Participate</a>
+          <button className="icon-btn only-mobile" onClick={onClose} aria-label="Close menu"><Icon name="close" /></button>
+        </div>
         {isPlatform && (
           <select className="org-switch" value={activeOrg} onChange={(e) => chooseOrg(e.target.value)} aria-label="Working in organisation">
             <option value="">All organisations</option>
@@ -35,12 +48,33 @@ function Header() {
           </select>
         )}
         {!isPlatform && user?.orgName && <span className="org-chip">{user.orgName}</span>}
-        {isPlatform && <a href="#/platform">Organisations</a>}
-        {staff && <a href="#/admin">Host console</a>}
-        {!isPlatform && can("users.manage") && <a href="#/admin/users">Users</a>}
-        {user ? <a href="#/account">{user.name}</a> : <a href="#/login">Sign in</a>}
-      </nav>
-    </header>
+        <nav>
+          <p className="nav-label">Work</p>
+          <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>
+          {staff && <NavItem to="#/admin" icon="list" hash={hash} match={(p) => p === "/admin"}>Host console</NavItem>}
+          {people && <NavItem to="#/admin/users" icon="users" hash={hash}>People and permissions</NavItem>}
+          {isPlatform && (
+            <>
+              <p className="nav-label">Platform</p>
+              <NavItem to="#/platform" icon="bld" hash={hash}>Organisations</NavItem>
+              <NavItem to="#/platform/staff" icon="shield" hash={hash}>Staff</NavItem>
+            </>
+          )}
+        </nav>
+        <div className="side-foot">
+          {user ? (
+            <>
+              <a className={`nav-item ${hash === "#/account" ? "active" : ""}`} href="#/account">
+                <span className="avatar">{initials}</span><span className="who"><b>{user.name}</b><small>{isPlatform ? user.role.replace("_", " ") : user.role}</small></span>
+              </a>
+              <button className="nav-item" onClick={logout}><Icon name="out" size={17} /><span>Sign out</span></button>
+            </>
+          ) : (
+            <NavItem to="#/login" icon="in" hash={hash}>Sign in</NavItem>
+          )}
+        </div>
+      </aside>
+    </>
   );
 }
 
@@ -62,14 +96,22 @@ function App() {
   else if (parts[0] === "login") page = user ? <Account /> : <Login />;
   else page = <Home />;
 
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [hash]);
   return (
-    <>
-      <Header />
+    <div className="shell">
+      <Sidebar hash={hash} open={menu} onClose={() => setMenu(false)} />
+      <div className="content">
+        <div className="mobilebar">
+          <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Open menu"><Icon name="menu" size={22} /></button>
+          <a className="brand" href="#/">Participate</a>
+        </div>
       {needsSetup && !loading && !user && parts[0] !== "login" && (
         <p className="banner">This server has no admin yet. <a href="#/login">Finish first-time setup</a></p>
       )}
       <main>{page}</main>
-    </>
+      </div>
+    </div>
   );
 }
 
