@@ -68,8 +68,12 @@ function Sidebar({ hash, open, onClose }) {
               {staff
                 ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
                 : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
-              {people && <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>}
-              {people && <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>}
+              {people && (
+                <div className="nav-sub">
+                  <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>
+                  <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>
+                </div>
+              )}
             </div>
           )}
         </nav>
