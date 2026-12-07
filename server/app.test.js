@@ -501,3 +501,10 @@ test("organisation settings", async () => {
   assert.equal(p.json.allowSignup, false);
   await oa.call("/api/org", { method: "PATCH", body: { name: "Acme", allowSignup: true } });
 });
+
+test("data hub lists registrations across webinars", async () => {
+  const r = await oa.call("/api/admin/registrations");
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray(r.json.rows));
+  assert.equal((await newClient().call("/api/admin/registrations")).status, 401);
+});

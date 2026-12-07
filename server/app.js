@@ -836,6 +836,18 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         return send(res, 200, list.map((w) => ({ ...publicWebinar(w), registered: regCount(w), streamUrl: w.streamUrl, ownerId: w.ownerId })).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)));
       }
 
+      // Data Hub: every registration across the webinars this person may see.
+      if (m === "GET" && path === "/api/admin/registrations") {
+        const orgId = ctxOrg(req);
+        const ws = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && canSee(req.user, w) && has(req.user, "registrants.view", w.orgId));
+        const byId = new Map(ws.map((w) => [w.id, w]));
+        const rows = db.registrations.filter((r) => byId.has(r.webinarId)).map((r) => {
+          const w = byId.get(r.webinarId);
+          return { name: r.name, email: r.email, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
+        }).sort((a, b) => new Date(b.at) - new Date(a.at));
+        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, eventId: w.eventId || null })) });
+      }
+
       if (m === "POST" && path === "/api/admin/webinars") {
         const orgId = ctxOrg(req, { required: true });
         need(req.user, "webinars.create", orgId);

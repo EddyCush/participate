@@ -222,3 +222,8 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 
 .inline-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
 .inline-pick select { max-width: 320px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+.filters input { flex: 1 1 220px; }
+.filters select { flex: 0 1 220px; }
+.table-wrap { overflow-x: auto; }

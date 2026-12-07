@@ -10,6 +10,7 @@ import Account from "./pages/Account.jsx";
 import Users from "./pages/Users.jsx";
 import Platform from "./pages/Platform.jsx";
 import OrgSettings from "./pages/OrgSettings.jsx";
+import DataHub from "./pages/DataHub.jsx";
 import { PublicEvent } from "./pages/Events.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
@@ -36,6 +37,7 @@ function Sidebar({ hash, open, onClose }) {
   const people = isPlatform || can("users.manage");
   const [orgOpen, setOrgOpen] = useState(true);
   const [evOpen, setEvOpen] = useState(true);
+  const hub = isPlatform || can("registrants.view");
   const initials = (user?.name || "").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
     <>
@@ -83,6 +85,7 @@ function Sidebar({ hash, open, onClose }) {
               )}
             </>
           ) : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
+          {hub && <NavItem to="#/admin/data" icon="data" hash={hash}>Data Hub</NavItem>}
         </nav>
         <div className="side-foot">
           {user ? (
@@ -117,6 +120,7 @@ function App() {
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
   else if (parts[0] === "platform") page = <Platform />;
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
+  else if (parts[0] === "admin" && parts[1] === "data") page = <DataHub />;
   else if (parts[0] === "admin" && parts[1] === "settings") page = <OrgSettings />;
   else if (parts[0] === "admin") page = <Admin />;
   else if (parts[0] === "account") page = <Account />;
