@@ -49,17 +49,17 @@ function Sidebar({ hash, open, onClose }) {
         )}
         {!isPlatform && user?.orgName && <span className="org-chip">{user.orgName}</span>}
         <nav>
-          <p className="nav-label">Work</p>
-          <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>
-          {staff && <NavItem to="#/admin" icon="list" hash={hash} match={(p) => p === "/admin"}>Host console</NavItem>}
-          {people && <NavItem to="#/admin/users" icon="users" hash={hash}>People and permissions</NavItem>}
           {isPlatform && (
             <>
-              <p className="nav-label">Platform</p>
+              <p className="nav-label first">Platform</p>
               <NavItem to="#/platform" icon="bld" hash={hash}>Organisations</NavItem>
               <NavItem to="#/platform/staff" icon="shield" hash={hash}>Staff</NavItem>
             </>
           )}
+          <p className={`nav-label ${isPlatform ? "" : "first"}`}>{isPlatform ? "Organisation work" : "Work"}</p>
+          <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>
+          {staff && <NavItem to="#/admin" icon="list" hash={hash} match={(p) => p === "/admin"}>Host console</NavItem>}
+          {people && <NavItem to="#/admin/users" icon="users" hash={hash}>People and permissions</NavItem>}
         </nav>
         <div className="side-foot">
           {user ? (

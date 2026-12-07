@@ -196,3 +196,4 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
   .sidebar.open { transform: none; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(5,5,12,.65); }
 }
+.nav-label.first { margin-top: 4px; }
