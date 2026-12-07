@@ -58,7 +58,7 @@ function Sidebar({ hash, open, onClose }) {
               <NavItem to="#/platform/staff" icon="shield" hash={hash}>Staff</NavItem>
             </>
           )}
-          <p className={`nav-label ${isPlatform ? "" : "first"}`}>{isPlatform ? "Organisation work" : "Work"}</p>
+          <p className={`nav-label ${isPlatform ? "" : "first"}`}>{isPlatform ? "Organisation" : "Work"}</p>
           {staff
             ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
             : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
