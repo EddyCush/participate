@@ -219,3 +219,6 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .nav-toggle:hover { color: var(--ink); background: rgba(255,255,255,.06); }
 .nav-toggle .chev { display: inline-block; transition: transform .15s; transform: rotate(-90deg); }
 .nav-toggle .chev.open { transform: none; }
+
+.inline-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
+.inline-pick select { max-width: 320px; }

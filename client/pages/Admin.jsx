@@ -27,18 +27,22 @@ function Console({ canCreate, eventId }) {
   const { can, isPlatform, activeOrg, orgs, chooseOrg } = useAuth();
   const manage = can("webinars.manage_own") || can("webinars.manage_all");
   const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
+  const [events, setEvents] = useState([]);
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const [registrants, setRegistrants] = useState(null);
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
-  const [events, setEvents] = useState([]);
   const event = events.find((e) => e.id === eventId);
   const loose = eventId === "none";
   const all = eventId === "all";
+  const store = { get: () => { try { return sessionStorage.getItem("participate.event") || ""; } catch { return ""; } }, set: (v) => { try { sessionStorage.setItem("participate.event", v); } catch { /* ignore */ } } };
+  const [pick, setPick] = useState(store.get);
+  const picked = all && events.some((e) => e.id === pick) ? pick : "";
+  useEffect(() => { if (!all && eventId && eventId !== "none") { store.set(eventId); setPick(eventId); } }, [eventId]);
 
-  const load = () => Promise.all([api("/api/admin/webinars"), api("/api/admin/events")]).then(([ws, evs]) => { setEvents(evs); setList(ws.filter((w) => (all ? true : loose ? !w.eventId : w.eventId === eventId))); }).catch((e) => setError(e.message));
-  useEffect(() => { setList(null); load(); }, [activeOrg]);
+  const load = () => Promise.all([api("/api/admin/webinars"), api("/api/admin/events")]).then(([ws, evs]) => { setEvents(evs); setList(ws.filter((w) => (all ? (picked ? w.eventId === picked : true) : loose ? !w.eventId : w.eventId === eventId))); }).catch((e) => setError(e.message));
+  useEffect(() => { setList(null); load(); }, [activeOrg, picked]);
 
   const act = async (fn) => {
     setError("");
@@ -66,15 +70,23 @@ function Console({ canCreate, eventId }) {
       <div className="bar">
         <div>
           {!all && <p className="small"><a href="#/admin">← Events</a></p>}
-          <h1>{all ? "Webinars" : loose ? "Webinars without an event" : event?.name || "Event"}</h1>
+          <h1>{all ? (events.find((e) => e.id === picked)?.name ? `Webinars · ${events.find((e) => e.id === picked).name}` : "Webinars") : loose ? "Webinars without an event" : event?.name || "Event"}</h1>
           {event && <p className="muted small">{[isPlatform && event.orgName, eventDates(event)].filter(Boolean).join(" · ")}</p>}
         </div>
         {canCreate && (inOrg ? <button className="btn" onClick={() => setCreating((v) => !v)}>{creating ? "Close" : "+ Create webinar"}</button> : <select className="org-switch" value="" onChange={(e) => e.target.value && chooseOrg(e.target.value)} aria-label="Choose an organisation"><option value="">Choose organisation to create a webinar in…</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>)}
       </div>
+      {all && inOrg && (
+        <label className="inline-pick">Event
+          <select value={picked} onChange={(e) => { store.set(e.target.value); setPick(e.target.value); }}>
+            <option value="">All events</option>
+            {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        </label>
+      )}
       {event?.description && <p className="desc">{event.description}</p>}
       {error && <p className="error">{error}</p>}
 
-      {canCreate && creating && inOrg && <WebinarForm eventId={loose || all ? null : eventId} events={events} onSaved={() => { setCreating(false); load(); }} onCancel={() => setCreating(false)} />}
+      {canCreate && creating && inOrg && <WebinarForm eventId={loose ? null : all ? picked || null : eventId} events={events} onSaved={() => { setCreating(false); load(); }} onCancel={() => setCreating(false)} />}
       {canCreate && !inOrg && <p className="notice">Webinars belong to an organisation. Choose one to create a webinar for it.</p>}
 
       {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">{all ? "No webinars yet." : "No webinars in this event yet."}{canCreate && inOrg && " Use “Create webinar” to add the first."}</p> : (
