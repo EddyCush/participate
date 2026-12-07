@@ -35,6 +35,7 @@ function Sidebar({ hash, open, onClose }) {
   const staff = isPlatform || can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
   const people = isPlatform || can("users.manage");
   const [orgOpen, setOrgOpen] = useState(true);
+  const [evOpen, setEvOpen] = useState(true);
   const initials = (user?.name || "").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
     <>
@@ -69,9 +70,19 @@ function Sidebar({ hash, open, onClose }) {
               <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>
             </div>
           )}
-          {staff
-            ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/") || p.startsWith("/w/") || p.startsWith("/room/")}>Events</NavItem>
-            : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
+          {staff ? (
+            <>
+              <div className="nav-split">
+                <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/")}>Events</NavItem>
+                <button type="button" className="nav-toggle" aria-label="Show or hide webinars" aria-expanded={evOpen} onClick={() => setEvOpen(!evOpen)}><span className={`chev ${evOpen ? "open" : ""}`} aria-hidden="true">▾</span></button>
+              </div>
+              {evOpen && (
+                <div className="nav-sub">
+                  <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
+                </div>
+              )}
+            </>
+          ) : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
         </nav>
         <div className="side-foot">
           {user ? (
@@ -100,6 +111,7 @@ function App() {
   else if (parts[0] === "room" && parts[1]) page = <Room key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "join" && parts[1]) page = <Join key={parts[1]} id={parts[1]} token={parts[2]} />;
   else if (parts[0] === "e" && parts[1]) page = <PublicEvent key={parts[1]} id={parts[1]} />;
+  else if (parts[0] === "admin" && parts[1] === "webinars") page = <Admin key="all" eventId="all" />;
   else if (parts[0] === "admin" && parts[1] === "e" && parts[2]) page = <Admin key={parts[2]} eventId={parts[2]} />;
   else if (parts[0] === "o" && parts[1]) page = <Home key={parts[1]} orgSlug={parts[1]} />;
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;

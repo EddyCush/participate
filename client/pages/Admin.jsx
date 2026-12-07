@@ -9,7 +9,7 @@ import Events, { eventDates } from "./Events.jsx";
 export default function Admin({ eventId }) {
   const { user, can, loading, isPlatform } = useAuth();
   if (loading) return <p className="muted">Loading…</p>;
-  if (!user) return <Login next={eventId ? `#/admin/e/${eventId}` : "#/admin"} />;
+  if (!user) return <Login next={eventId === "all" ? "#/admin/webinars" : eventId ? `#/admin/e/${eventId}` : "#/admin"} />;
   const canCreate = can("webinars.create");
   const canManage = can("webinars.manage_own") || can("webinars.manage_all");
   if (!isPlatform && !canCreate && !canManage) {
@@ -35,8 +35,9 @@ function Console({ canCreate, eventId }) {
   const [events, setEvents] = useState([]);
   const event = events.find((e) => e.id === eventId);
   const loose = eventId === "none";
+  const all = eventId === "all";
 
-  const load = () => Promise.all([api("/api/admin/webinars"), api("/api/admin/events")]).then(([ws, evs]) => { setEvents(evs); setList(ws.filter((w) => (loose ? !w.eventId : w.eventId === eventId))); }).catch((e) => setError(e.message));
+  const load = () => Promise.all([api("/api/admin/webinars"), api("/api/admin/events")]).then(([ws, evs]) => { setEvents(evs); setList(ws.filter((w) => (all ? true : loose ? !w.eventId : w.eventId === eventId))); }).catch((e) => setError(e.message));
   useEffect(() => { setList(null); load(); }, [activeOrg]);
 
   const act = async (fn) => {
@@ -64,8 +65,8 @@ function Console({ canCreate, eventId }) {
     <section>
       <div className="bar">
         <div>
-          <p className="small"><a href="#/admin">← Events</a></p>
-          <h1>{loose ? "Webinars without an event" : event?.name || "Event"}</h1>
+          {!all && <p className="small"><a href="#/admin">← Events</a></p>}
+          <h1>{all ? "Webinars" : loose ? "Webinars without an event" : event?.name || "Event"}</h1>
           {event && <p className="muted small">{[isPlatform && event.orgName, eventDates(event)].filter(Boolean).join(" · ")}</p>}
         </div>
         {canCreate && <button className="btn" disabled={!inOrg} onClick={() => setCreating((v) => !v)}>{creating ? "Close" : "+ Create webinar"}</button>}
@@ -73,10 +74,10 @@ function Console({ canCreate, eventId }) {
       {event?.description && <p className="desc">{event.description}</p>}
       {error && <p className="error">{error}</p>}
 
-      {canCreate && creating && inOrg && <WebinarForm eventId={loose ? null : eventId} events={events} onSaved={() => { setCreating(false); load(); }} onCancel={() => setCreating(false)} />}
+      {canCreate && creating && inOrg && <WebinarForm eventId={loose || all ? null : eventId} events={events} onSaved={() => { setCreating(false); load(); }} onCancel={() => setCreating(false)} />}
       {canCreate && !inOrg && <p className="notice">Choose an organisation in the menu on the left to create a webinar for it.</p>}
 
-      {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars in this event yet.{canCreate && inOrg && " Use “Create webinar” to add the first."}</p> : (
+      {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">{all ? "No webinars yet." : "No webinars in this event yet."}{canCreate && inOrg && " Use “Create webinar” to add the first."}</p> : (
         <ul className="admin-list">
           {list.map((w) => (
             <li key={w.id} className="card row-card">
@@ -84,6 +85,7 @@ function Console({ canCreate, eventId }) {
                 <StatusBadge status={w.status} />
                 <h3>{w.title}</h3>
                 {isPlatform && <p className="org-tag">{w.orgName}</p>}
+                {all && w.eventName && <p className="muted small">Event: {w.eventName}</p>}
                 <p className="muted">{fmtDate(w.startsAt)} · {w.registered} registered</p>
                 <p className="muted small">Public page: <code>#/w/{w.id}</code></p>
               </div>

@@ -212,3 +212,10 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .nav-parent .chev.open { transform: none; }
 .nav-sub { display: grid; gap: 2px; margin-left: 18px; padding-left: 8px; border-left: 1px solid var(--line); }
 .nav-sub .nav-item { min-height: 40px; }
+
+.nav-split { display: flex; align-items: center; gap: 2px; }
+.nav-split .nav-item { flex: 1; }
+.nav-toggle { flex: none; width: 40px; min-height: 44px; border: 0; background: none; color: var(--muted); border-radius: 12px; cursor: pointer; }
+.nav-toggle:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+.nav-toggle .chev { display: inline-block; transition: transform .15s; transform: rotate(-90deg); }
+.nav-toggle .chev.open { transform: none; }
