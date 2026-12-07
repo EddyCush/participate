@@ -111,12 +111,13 @@ function Console({ canCreate, eventId }) {
                 {isPlatform && <p className="org-tag">{w.orgName}</p>}
                 {all && w.eventName && <p className="muted small">Event: {w.eventName}</p>}
                 <p className="muted">{fmtDate(w.startsAt)} · {w.registered} registered</p>
-                <p className="muted small">Public page: <code>#/w/{w.id}</code></p>
+                <p className="muted small">Public link: <a href={`#/w/${w.id}`}>{location.origin}/#/w/{w.id}</a></p>
               </div>
               <div className="btns">
                 {manage && w.status === "scheduled" && <button className="btn small" onClick={() => setStatus(w, "live")}>Go live</button>}
                 {manage && w.status === "live" && <button className="btn small danger" onClick={() => setStatus(w, "ended")}>End webinar</button>}
                 {manage && w.status === "ended" && <button className="btn small ghost" onClick={() => setStatus(w, "scheduled")}>Reopen</button>}
+                <a className="btn small ghost" href={`#/w/${w.id}`}>Public page</a>
                 <a className="btn small ghost" href={`#/room/${w.id}`}>Open room</a>
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => showRegistrants(w)}>Registrants</button>}
                 {can("registrants.view") && <button className="btn small ghost" onClick={() => downloadCsv(w)}>CSV</button>}
