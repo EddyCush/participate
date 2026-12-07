@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: webinar-system
+    runtime: docker
+    plan: starter          # persistent disks need a paid plan
+    healthCheckPath: /
+    envVars:
+      - key: ADMIN_TOKEN
+        sync: false        # you enter this in the Render dashboard
+      - key: DATA_FILE
+        value: /data/db.json
+      - key: PUBLIC_URL      # e.g. https://webinar-system.onrender.com (used in email links)
+        sync: false
+      # Optional: email (Resend)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM       # e.g. Webinars <hello@yourdomain.com> (domain verified in Resend)
+        sync: false
+      # Optional: in-browser broadcasting (LiveKit Cloud)
+      - key: LIVEKIT_URL     # wss://your-project.livekit.cloud
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+    disk:
+      name: webinar-data
+      mountPath: /data
+      sizeGB: 1

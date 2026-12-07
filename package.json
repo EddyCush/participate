@@ -1,0 +1,23 @@
+{
+  "name": "webinar-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A basic webinar system: Node server + React client",
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "start": "node server/index.js",
+    "dev": "node build.js --watch & node server/index.js",
+    "test": "node --test server/"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
