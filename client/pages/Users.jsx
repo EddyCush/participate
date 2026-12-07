@@ -27,7 +27,7 @@ export default function Users({ staff = false }) {
   const title = staff ? "Platform staff" : `Users and permissions${isPlatform ? ` · ${orgs.find((o) => o.id === activeOrg)?.name}` : ""}`;
   return (
     <section>
-      <div className="bar"><h1>{title}</h1><a className="btn ghost small" href={staff ? "#/platform" : "#/admin"}>{staff ? "Organisations" : "Host console"}</a></div>
+      <div className="bar"><h1>{title}</h1><a className="btn ghost small" href={staff ? "#/platform" : "#/admin"}>{staff ? "Organisations" : "Webinars"}</a></div>
       <UserList key={org} me={user} org={org} staff={staff} />
       <Permissions key={`p${org}`} org={org} />
     </section>

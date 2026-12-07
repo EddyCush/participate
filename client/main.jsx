@@ -57,8 +57,9 @@ function Sidebar({ hash, open, onClose }) {
             </>
           )}
           <p className={`nav-label ${isPlatform ? "" : "first"}`}>{isPlatform ? "Organisation work" : "Work"}</p>
-          <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>
-          {staff && <NavItem to="#/admin" icon="list" hash={hash} match={(p) => p === "/admin"}>Host console</NavItem>}
+          {staff
+            ? <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
+            : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
           {people && <NavItem to="#/admin/users" icon="users" hash={hash}>People and permissions</NavItem>}
         </nav>
         <div className="side-foot">

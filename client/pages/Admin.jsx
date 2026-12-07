@@ -14,7 +14,7 @@ export default function Admin() {
   if (!isPlatform && !canCreate && !canManage) {
     return (
       <section>
-        <h1>Host console</h1>
+        <h1>Webinars</h1>
         <p className="notice">Your account ({user.role}) can't create or run webinars. Ask an admin to change your role if you need to.</p>
       </section>
     );
@@ -30,6 +30,8 @@ function Console({ canCreate }) {
   const [error, setError] = useState("");
   const [registrants, setRegistrants] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const orgName = orgs.find((o) => o.id === activeOrg)?.name;
 
   const load = () => api("/api/admin/webinars").then(setList).catch((e) => setError(e.message));
   useEffect(() => { setList(null); load(); }, [activeOrg]);
@@ -58,16 +60,15 @@ function Console({ canCreate }) {
   return (
     <section>
       <div className="bar">
-        <h1>Host console</h1>
-        {(can("users.manage") || isPlatform) && inOrg && <a className="btn ghost small" href="#/admin/users">Users and permissions</a>}
+        <h1>Webinars{isPlatform ? ` · ${inOrg ? orgName : "all organisations"}` : ""}</h1>
+        {canCreate && <button className="btn" disabled={!inOrg} onClick={() => setCreating((v) => !v)}>{creating ? "Close" : "+ Create webinar"}</button>}
       </div>
       {error && <p className="error">{error}</p>}
 
-      {canCreate && inOrg && <WebinarForm onSaved={load} />}
-      {canCreate && !inOrg && <p className="notice">Choose an organisation in the menu at the top to schedule a webinar for it.</p>}
+      {canCreate && creating && inOrg && <WebinarForm onSaved={() => { setCreating(false); load(); }} onCancel={() => setCreating(false)} />}
+      {canCreate && !inOrg && <p className="notice">Choose an organisation in the menu on the left to create a webinar for it.</p>}
 
-      <h2 className="section">{isPlatform ? (inOrg ? "Webinars in this organisation" : "Webinars in every organisation") : "Your webinars"}</h2>
-      {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars yet.</p> : (
+      {!list ? <p className="muted">Loading…</p> : list.length === 0 ? <p className="muted">No webinars yet.{canCreate && inOrg && " Use “Create webinar” to add the first."}</p> : (
         <ul className="admin-list">
           {list.map((w) => (
             <li key={w.id} className="card row-card">
