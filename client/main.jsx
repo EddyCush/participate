@@ -87,9 +87,11 @@ function Sidebar({ hash, open, onClose }) {
                   <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
                   <NavItem to="#/admin/page" icon="globe" hash={hash}>Public Page</NavItem>
                   {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
-                  <div className="nav-label"><Icon name="link" size={15} /><span>Connecting</span></div>
-                  <NavItem to="#/admin/forms" icon="form" hash={hash}>Forms</NavItem>
-                  <NavItem to="#/admin/questions" icon="ask" hash={hash}>Questions</NavItem>
+                  <div className="nav-item nav-static"><Icon name="link" size={17} /><span>Connecting</span></div>
+                  <div className="nav-sub nav-sub2">
+                    <NavItem to="#/admin/forms" icon="form" hash={hash}>Forms</NavItem>
+                    <NavItem to="#/admin/questions" icon="ask" hash={hash}>Questions</NavItem>
+                  </div>
                 </div>
               )}
             </>

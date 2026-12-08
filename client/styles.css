@@ -468,3 +468,6 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .nav-sub { margin-left: 12px; padding-left: 6px; }
 .nav-sub .nav-item span { overflow-wrap: normal; word-break: normal; }
 .nav-label { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; padding: 4px 12px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.nav-static { cursor: default; color: var(--muted); }
+.nav-sub .nav-sub2 { margin-left: 14px; padding-left: 4px; }
+.nav-sub2 .nav-item { gap: 8px; padding-inline: 8px; }
