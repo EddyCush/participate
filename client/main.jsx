@@ -43,6 +43,7 @@ function Sidebar({ hash, open, onClose }) {
   const [orgOpen, setOrgOpen] = useState(true);
   const [evOpen, setEvOpen] = useState(true);
   const [conOpen, setConOpen] = useState(true);
+  useEffect(() => { if (/^#\/admin\/(forms|questions)/.test(hash)) setConOpen(true); }, [hash]);
   const hub = isPlatform || can("registrants.view");
   const initials = (user?.name || "").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
@@ -87,11 +88,15 @@ function Sidebar({ hash, open, onClose }) {
                   <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
                   <NavItem to="#/admin/page" icon="globe" hash={hash}>Public Page</NavItem>
                   {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
-                  <div className="nav-item nav-static"><Icon name="link" size={17} /><span>Connecting</span></div>
-                  <div className="nav-sub nav-sub2">
-                    <NavItem to="#/admin/forms" icon="form" hash={hash}>Forms</NavItem>
-                    <NavItem to="#/admin/questions" icon="ask" hash={hash}>Questions</NavItem>
-                  </div>
+                  <button type="button" className="nav-item" aria-expanded={conOpen} onClick={() => setConOpen(!conOpen)}>
+                    <Icon name="link" size={17} /><span>Connecting</span><span className={`chev ${conOpen ? "open" : ""}`} aria-hidden="true" style={{ marginLeft: "auto", transform: conOpen ? "none" : "rotate(-90deg)" }}>▾</span>
+                  </button>
+                  {conOpen && (
+                    <div className="nav-sub nav-sub2">
+                      <NavItem to="#/admin/forms" icon="form" hash={hash}>Forms</NavItem>
+                      <NavItem to="#/admin/questions" icon="ask" hash={hash}>Questions</NavItem>
+                    </div>
+                  )}
                 </div>
               )}
             </>
