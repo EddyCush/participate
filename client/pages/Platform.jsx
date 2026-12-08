@@ -8,7 +8,7 @@ export default function Platform() {
   const { user, can, loading, isPlatform, chooseOrg, refresh } = useAuth();
   const [orgs, setOrgs] = useState(null);
   const [error, setError] = useState("");
-  const empty = { name: "", slug: "", adminName: "", adminEmail: "", adminPassword: "" };
+  const empty = { name: "", slug: "", adminFirstName: "", adminLastName: "", adminEmail: "", adminPassword: "" };
   const [f, setF] = useState(empty);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const canManage = can("platform.manage_orgs");
@@ -76,7 +76,8 @@ export default function Platform() {
           <label>Organisation name<input value={f.name} onChange={set("name")} required maxLength={80} /></label>
           <label>Web address<input value={f.slug} onChange={set("slug")} maxLength={40} placeholder="optional, e.g. acme" /><span className="hint">Used in the public page link. Leave blank to use the name.</span></label>
           <p className="hint">Its first administrator, who will then manage their own users, roles and webinars:</p>
-          <label>Admin name<input value={f.adminName} onChange={set("adminName")} required maxLength={80} /></label>
+          <label>Admin first name<input value={f.adminFirstName} onChange={set("adminFirstName")} required maxLength={40} /></label>
+          <label>Admin last name<input value={f.adminLastName} onChange={set("adminLastName")} required maxLength={40} /></label>
           <label>Admin email<input type="email" value={f.adminEmail} onChange={set("adminEmail")} required /></label>
           <label>Temporary password<input type="password" value={f.adminPassword} onChange={set("adminPassword")} required minLength={10} autoComplete="new-password" /><span className="hint">At least 10 characters. They can change it in Account.</span></label>
           <button className="btn">Create organisation</button>

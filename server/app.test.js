@@ -534,3 +534,19 @@ test("event filter limits webinars and registrations", async () => {
   assert.equal(reg.json.rows.length, 0);
   assert.equal(reg.json.webinars.length, 0);
 });
+
+test("first and last names are stored separately", async () => {
+  const c = await oa.call("/api/admin/webinars", { method: "POST", body: { title: "Names show", host: "H", startsAt: new Date(Date.now() + 864e5).toISOString(), streamMode: "embed" } });
+  const w = c.json;
+  const g = newClient();
+  assert.equal((await g.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { firstName: "Clinton", email: "c1@example.com" } })).status, 400);
+  assert.equal((await g.call(`/api/webinars/${w.id}/register`, { method: "POST", body: { firstName: "Clinton", lastName: "Cushion", email: "c1@example.com" } })).status, 200);
+  const row = (await oa.call("/api/admin/registrations")).json.rows.find((r) => r.email === "c1@example.com");
+  assert.equal(row.firstName, "Clinton");
+  assert.equal(row.lastName, "Cushion");
+  const csv = await oa.call(`/api/admin/webinars/${w.id}/registrants.csv`);
+  assert.match(csv.text, /first_name,last_name/);
+  const u = await oa.call("/api/users", { method: "POST", body: { firstName: "Ann", lastName: "Lee", email: "ann@example.com", password: PW, role: "attendee" } });
+  assert.equal(u.status, 201, u.text);
+  assert.equal(u.json.lastName, "Lee");
+});

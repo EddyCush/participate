@@ -7,7 +7,8 @@ export default function Detail({ id }) {
   const { user, orgs } = useAuth();
   const [w, setW] = useState(null);
   const [error, setError] = useState("");
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [registered, setRegistered] = useState(!!attendeeToken(id));
@@ -24,7 +25,7 @@ export default function Detail({ id }) {
     setBusy(true);
     setError("");
     try {
-      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user ? { answers } : { name, email, answers } });
+      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user ? { answers } : { firstName, lastName, email, answers } });
       storage.set(`attendee:${id}`, r.token);
       setRegistered(true);
     } catch (err) {
@@ -76,7 +77,8 @@ export default function Detail({ id }) {
       ) : (orgs.find((o) => o.id === w.orgId)?.allowGuestRegistration ?? true) ? (
         <form className="form" onSubmit={register}>
           <h2>Register</h2>
-          <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" /></label>
+          <label>First name<input value={firstName} onChange={(e) => setFirstName(e.target.value)} required maxLength={40} autoComplete="given-name" /></label>
+          <label>Last name<input value={lastName} onChange={(e) => setLastName(e.target.value)} required maxLength={40} autoComplete="family-name" /></label>
           <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={120} autoComplete="email" /></label>
           {extra}
           {error && <p className="error">{error}</p>}

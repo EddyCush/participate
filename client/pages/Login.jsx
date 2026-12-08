@@ -7,7 +7,7 @@ export default function Login({ next = "#/" }) {
   const signupOrgs = orgs.filter((o) => o.allowSignup);
   const [orgId, setOrgId] = useState(() => signupOrgs.find((o) => location.hash.startsWith(`#/o/${o.slug}`))?.id || signupOrgs[0]?.id || "");
   const [mode, setMode] = useState(needsSetup ? "setup" : "login");
-  const [f, setF] = useState({ name: "", email: "", password: "", setupToken: "" });
+  const [f, setF] = useState({ firstName: "", lastName: "", email: "", password: "", setupToken: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -38,7 +38,8 @@ export default function Login({ next = "#/" }) {
       {mode === "signup" && <label>Organisation<select value={orgId} onChange={(e) => setOrgId(e.target.value)} required>{signupOrgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
       {mode === "setup" && <p className="hint">No accounts exist yet. Enter the server's <code>ADMIN_TOKEN</code> to prove you own it, then choose your own platform admin login.</p>}
       {mode === "recover" && <p className="hint">Enter the server's <code>ADMIN_TOKEN</code> and the email of a platform admin account to set a new password.</p>}
-      {needsName && <label>Name<input value={f.name} onChange={set("name")} required maxLength={80} autoComplete="name" /></label>}
+      {needsName && <><label>First name<input value={f.firstName} onChange={set("firstName")} required maxLength={40} autoComplete="given-name" /></label>
+      <label>Last name<input value={f.lastName} onChange={set("lastName")} required maxLength={40} autoComplete="family-name" /></label></>}
       <label>Email<input type="email" value={f.email} onChange={set("email")} required maxLength={120} autoComplete="email" /></label>
       <label>
         {mode === "recover" ? "New password" : "Password"}

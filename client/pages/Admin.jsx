@@ -135,8 +135,8 @@ function Console({ canCreate, eventId }) {
             <h3>Registrants · {registrants.w.title}</h3>
             {registrants.rows.length === 0 ? <p className="muted">Nobody yet.</p> : (
               <table>
-                <thead><tr><th>Name</th><th>Email</th><th>Registered</th></tr></thead>
-                <tbody>{registrants.rows.map((r, i) => <tr key={i}><td>{r.name}</td><td>{r.email}</td><td>{fmtDate(r.at)}</td></tr>)}</tbody>
+                <thead><tr><th>First name</th><th>Last name</th><th>Email</th><th>Registered</th></tr></thead>
+                <tbody>{registrants.rows.map((r, i) => <tr key={i}><td>{r.firstName}</td><td>{r.lastName || "–"}</td><td>{r.email}</td><td>{fmtDate(r.at)}</td></tr>)}</tbody>
               </table>
             )}
             <button className="btn small" onClick={() => setRegistrants(null)}>Close</button>

@@ -72,6 +72,13 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     db.schema = 3;
     store.save();
   }
+  // Schema 4 stores first and last names separately; existing full names are split at the first space.
+  const splitName = (n) => { const p = String(n || "").trim().split(/\s+/); return { firstName: p[0] || "", lastName: p.slice(1).join(" ") }; };
+  if (db.schema < 4) {
+    for (const x of [...db.users, ...db.registrations]) if (x.firstName === undefined) Object.assign(x, splitName(x.name));
+    db.schema = 4;
+    store.save();
+  }
   const eventOf = (id) => db.events.find((e) => e.id === id);
 
   // ---------- permissions ----------
@@ -106,7 +113,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const canModerate = (user, w) => !!user && (has(user, "chat.moderate", w.orgId) || canManage(user, w));
   const canSee = (user, w) => canManage(user, w) || hasPlat(user, "platform.view_all");
   const publicUser = (u) => ({
-    id: u.id, name: u.name, email: u.email, role: u.role, disabled: !!u.disabled, createdAt: u.createdAt,
+    id: u.id, name: u.name, firstName: u.firstName || "", lastName: u.lastName || "", email: u.email, role: u.role, disabled: !!u.disabled, createdAt: u.createdAt,
     scope: isPlatformRole(u.role) ? "platform" : "org", orgId: u.orgId || null, orgName: u.orgId ? orgOf(u.orgId)?.name || "" : "",
   });
   const publicOrg = (o) => ({ id: o.id, name: o.name, slug: o.slug, allowSignup: orgSettings(o.id).allowSignup, allowGuestRegistration: orgSettings(o.id).allowGuestRegistration });
@@ -408,6 +415,22 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (!name) throw new HttpError(400, "Please enter a name");
     return name;
   };
+  /** First and last name, always kept as separate fields. A single legacy "name" is split for older API clients. */
+  const checkPerson = (b, pre = "") => {
+    const fk = pre ? `${pre}FirstName` : "firstName", lk = pre ? `${pre}LastName` : "lastName", nk = pre ? `${pre}Name` : "name";
+    let firstName, lastName;
+    if (b[fk] !== undefined || b[lk] !== undefined) {
+      firstName = clip(b[fk], 40);
+      lastName = clip(b[lk], 40);
+      if (!firstName) throw new HttpError(400, "Please enter a first name");
+      if (!lastName) throw new HttpError(400, "Please enter a last name");
+    } else {
+      ({ firstName, lastName } = splitName(checkName(b[nk])));
+      firstName = clip(firstName, 40);
+      lastName = clip(lastName, 40);
+    }
+    return { firstName, lastName, name: `${firstName} ${lastName}`.trim() };
+  };
   const checkPassword = (v) => {
     const pw = String(v ?? "");
     if (pw.length < MIN_PASSWORD) throw new HttpError(400, `Password must be at least ${MIN_PASSWORD} characters`);
@@ -418,9 +441,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (!scopeRoles(scope).includes(r)) throw new HttpError(400, "Unknown role");
     return r;
   };
-  const addUser = async ({ name, email, password, role, orgId = null }) => {
+  const addUser = async ({ name, firstName, lastName, email, password, role, orgId = null }) => {
     if (db.users.some((u) => u.email === email)) throw new HttpError(409, "An account with that email already exists");
-    const u = { id: randomUUID(), name, email, role, orgId, passHash: await hashPassword(password), disabled: false, createdAt: new Date().toISOString() };
+    const u = { id: randomUUID(), name, firstName, lastName, email, role, orgId, passHash: await hashPassword(password), disabled: false, createdAt: new Date().toISOString() };
     db.users.push(u);
     store.save();
     return u;
@@ -462,7 +485,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         setupLimit.fail(clientIp(req));
         throw new HttpError(401, "That setup token is not correct");
       }
-      const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: "platform_admin" });
+      const u = await addUser({ ...checkPerson(b), email: checkEmail(b.email), password: checkPassword(b.password), role: "platform_admin" });
       startSession(req, res, u);
       return send(res, 201, { user: publicUser(u) });
     }
@@ -490,7 +513,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       const org = orgOf(String(b.orgId ?? ""));
       if (!org || org.disabled) throw new HttpError(400, "Please choose an organisation");
       if (!orgSettings(org.id).allowSignup) throw new HttpError(403, "Sign-ups are turned off for this organisation");
-      const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: "attendee", orgId: org.id });
+      const u = await addUser({ ...checkPerson(b), email: checkEmail(b.email), password: checkPassword(b.password), role: "attendee", orgId: org.id });
       startSession(req, res, u);
       return send(res, 201, { user: publicUser(u) });
     }
@@ -522,7 +545,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (m === "PATCH" && path === "/api/auth/account") {
       if (!req.user) throw new HttpError(401, "Please sign in");
       const b = await readBody(req);
-      if (b.name !== undefined) req.user.name = checkName(b.name);
+      if (b.name !== undefined || b.firstName !== undefined || b.lastName !== undefined) Object.assign(req.user, checkPerson(b));
       if (b.newPassword !== undefined) {
         if (!(await verifyPassword(String(b.currentPassword ?? ""), req.user.passHash))) throw new HttpError(403, "Your current password is not correct");
         req.user.passHash = await hashPassword(checkPassword(b.newPassword));
@@ -540,7 +563,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
 
       if (m === "POST" && path === "/api/users") {
         const b = await readBody(req);
-        const u = await addUser({ name: checkName(b.name), email: checkEmail(b.email), password: checkPassword(b.password), role: checkRole(b.role || (scope.orgId ? "attendee" : "support"), scope), orgId: scope.orgId });
+        const u = await addUser({ ...checkPerson(b), email: checkEmail(b.email), password: checkPassword(b.password), role: checkRole(b.role || (scope.orgId ? "attendee" : "support"), scope), orgId: scope.orgId });
         return send(res, 201, publicUser(u));
       }
 
@@ -554,7 +577,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
             throw new HttpError(400, "You can't remove your own admin access or disable yourself");
           }
           if (leavesNoAdmin(u, scope, change)) throw new HttpError(400, "There must be at least one active admin");
-          if (b.name !== undefined) u.name = checkName(b.name);
+          if (b.name !== undefined || b.firstName !== undefined || b.lastName !== undefined) Object.assign(u, checkPerson(b));
           if (change.role) u.role = change.role;
           if (change.disabled !== undefined) u.disabled = !!change.disabled;
           if (b.password !== undefined) u.passHash = await hashPassword(checkPassword(b.password));
@@ -635,11 +658,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         let slug = slugify(b.slug || name);
         if (!slug) throw new HttpError(400, "Please use letters or numbers in the name");
         if (db.orgs.some((o) => o.slug === slug)) throw new HttpError(409, "That organisation address is already taken");
-        const adminName = checkName(b.adminName), adminEmail = checkEmail(b.adminEmail), adminPassword = checkPassword(b.adminPassword);
+        const adminPerson = checkPerson(b, "admin"), adminEmail = checkEmail(b.adminEmail), adminPassword = checkPassword(b.adminPassword);
         if (db.users.some((u) => u.email === adminEmail)) throw new HttpError(409, "An account with that email already exists");
         const org = { id: randomUUID().slice(0, 8), name, slug, disabled: false, createdAt: new Date().toISOString(), settings: normaliseSettings({}) };
         db.orgs.push(org);
-        await addUser({ name: adminName, email: adminEmail, password: adminPassword, role: "admin", orgId: org.id });
+        await addUser({ ...adminPerson, email: adminEmail, password: adminPassword, role: "admin", orgId: org.id });
         store.save();
         return send(res, 201, summary(org));
       }
@@ -679,12 +702,13 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       const w = getWebinar(p[1]);
       if (w.status === "ended") throw new HttpError(400, "This webinar has ended");
       const b = await readBody(req);
-      let name, email;
+      let person, email;
       if (req.user) {
-        ({ name, email } = req.user);
+        person = { firstName: req.user.firstName || splitName(req.user.name).firstName, lastName: req.user.lastName ?? splitName(req.user.name).lastName, name: req.user.name };
+        ({ email } = req.user);
       } else {
         if (!orgSettings(w.orgId).allowGuestRegistration) throw new HttpError(403, "Please sign in or create an account to register");
-        name = checkName(b.name);
+        person = checkPerson(b);
         email = checkEmail(b.email);
       }
       let reg = db.registrations.find((r) => r.webinarId === w.id && r.email === email);
@@ -697,7 +721,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           if (f.required && !v) throw new HttpError(400, `Please answer: ${f.label}`);
           if (v) answers[f.id] = v;
         }
-        reg = { id: randomUUID(), webinarId: w.id, name, email, answers, token: randomBytes(18).toString("hex"), at: new Date().toISOString() };
+        reg = { id: randomUUID(), webinarId: w.id, ...person, email, answers, token: randomBytes(18).toString("hex"), at: new Date().toISOString() };
         db.registrations.push(reg);
         store.save();
         sendConfirmation(w, reg);
@@ -864,7 +888,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const byId = new Map(ws.map((w) => [w.id, w]));
         const rows = db.registrations.filter((r) => byId.has(r.webinarId)).map((r) => {
           const w = byId.get(r.webinarId);
-          return { name: r.name, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
+          return { name: r.name, firstName: r.firstName ?? splitName(r.name).firstName, lastName: r.lastName ?? splitName(r.name).lastName, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
         }).sort((a, b) => new Date(b.at) - new Date(a.at));
         return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: w.regFields || [] })) });
       }
@@ -941,7 +965,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (!canSee(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");
         need(req.user, "registrants.view", w.orgId);
         const fields = w.regFields || [];
-        const rows = db.registrations.filter((r) => r.webinarId === w.id).map(({ name, email, at, answers }) => ({ name, email, at, answers: answers || {} }));
+        const rows = db.registrations.filter((r) => r.webinarId === w.id).map(({ name, firstName, lastName, email, at, answers }) => ({ name, firstName: firstName ?? splitName(name).firstName, lastName: lastName ?? splitName(name).lastName, email, at, answers: answers || {} }));
         if (!p[2]) return send(res, 200, rows);
         // Prefix cells starting with = + - @ to avoid spreadsheet formula injection.
         const cell = (v) => {
@@ -949,7 +973,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
           return `"${s.replace(/"/g, '""')}"`;
         };
-        const csv = [["name", "email", ...fields.map((f) => f.label), "registered_at"].map(cell).join(","), ...rows.map((r) => [r.name, r.email, ...fields.map((f) => r.answers[f.id] || ""), r.at].map(cell).join(","))].join("\n");
+        const csv = [["first_name", "last_name", "email", ...fields.map((f) => f.label), "registered_at"].map(cell).join(","), ...rows.map((r) => [r.firstName, r.lastName, r.email, ...fields.map((f) => r.answers[f.id] || ""), r.at].map(cell).join(","))].join("\n");
         return send(res, 200, csv, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="registrants-${w.id}.csv"` });
       }
 

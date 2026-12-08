@@ -5,7 +5,8 @@ import Login from "./Login.jsx";
 
 export default function Account() {
   const { user, refresh, logout, loading } = useAuth();
-  const [name, setName] = useState(user?.name || "");
+  const [first, setFirst] = useState(user?.firstName || "");
+  const [last, setLast] = useState(user?.lastName || "");
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [msg, setMsg] = useState("");
@@ -34,9 +35,10 @@ export default function Account() {
       <p className="muted">{user.email} · role: <b>{user.role}</b></p>
       {msg && <p className="notice ok">{msg}</p>}
       {error && <p className="error">{error}</p>}
-      <form className="form" onSubmit={(e) => { e.preventDefault(); save({ name }, "Name updated."); }}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); save({ firstName: first, lastName: last }, "Name updated."); }}>
         <h2>Name</h2>
-        <label>Display name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
+        <label>First name<input value={first} onChange={(e) => setFirst(e.target.value)} required maxLength={40} /></label>
+        <label>Last name<input value={last} onChange={(e) => setLast(e.target.value)} required maxLength={40} /></label>
         <button className="btn small">Save name</button>
       </form>
       <form className="form" onSubmit={(e) => { e.preventDefault(); save({ currentPassword: cur, newPassword: next }, "Password changed. Other devices were signed out."); }}>

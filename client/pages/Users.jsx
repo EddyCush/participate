@@ -38,7 +38,7 @@ function UserList({ me, org, staff }) {
   const [users, setUsers] = useState(null);
   const [roles, setRoles] = useState(staff ? ["platform_admin", "developer", "support"] : ["admin", "host", "moderator", "attendee"]);
   const [error, setError] = useState("");
-  const [f, setF] = useState({ name: "", email: "", password: "", role: staff ? "support" : "attendee" });
+  const [f, setF] = useState({ firstName: "", lastName: "", email: "", password: "", role: staff ? "support" : "attendee" });
 
   const load = () => api("/api/users", { org }).then(setUsers).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -55,7 +55,7 @@ function UserList({ me, org, staff }) {
   const remove = (u) => confirm(`Delete ${u.name}? Their webinars move to you.`) && act(() => api(`/api/users/${u.id}`, { method: "DELETE", org }));
   const add = (e) => {
     e.preventDefault();
-    act(async () => { await api("/api/users", { method: "POST", body: f, org }); setF({ name: "", email: "", password: "", role: staff ? "support" : "attendee" }); });
+    act(async () => { await api("/api/users", { method: "POST", body: f, org }); setF({ firstName: "", lastName: "", email: "", password: "", role: staff ? "support" : "attendee" }); });
   };
 
   return (
@@ -83,7 +83,8 @@ function UserList({ me, org, staff }) {
       )}
       <form className="form" onSubmit={add}>
         <h2>Add a user</h2>
-        <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={80} /></label>
+        <label>First name<input value={f.firstName} onChange={(e) => setF({ ...f, firstName: e.target.value })} required maxLength={40} /></label>
+        <label>Last name<input value={f.lastName} onChange={(e) => setF({ ...f, lastName: e.target.value })} required maxLength={40} /></label>
         <label>Email<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
         <label>Temporary password<input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required minLength={10} autoComplete="new-password" /><span className="hint">At least 10 characters. Tell them to change it in Account.</span></label>
         <label>Role<select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{roles.map((r) => <option key={r} value={r}>{r} — {ROLE_HELP[r]}</option>)}</select></label>
