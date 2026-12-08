@@ -90,6 +90,20 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     db.schema = 4;
     store.save();
   }
+  // Schema 5 adds pages to forms: each older form becomes a form with one page holding its questions.
+  if (db.schema < 5) {
+    for (const e of db.events) {
+      for (const f of e.forms || []) {
+        if (f.pageIds) continue;
+        const page = { id: randomBytes(4).toString("hex"), name: f.name, description: "", questionIds: f.questionIds || [] };
+        (e.pages ||= []).push(page);
+        f.pageIds = [page.id];
+        f.questionIds = [];
+      }
+    }
+    db.schema = 5;
+    store.save();
+  }
   const eventOf = (id) => db.events.find((e) => e.id === id);
 
   // ---------- permissions ----------
@@ -174,16 +188,30 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const sysList = (ev) => SYSTEM_QUESTIONS.map((q) => ({ ...q, ...((ev?.sysQuestions || {})[q.id] || {}) }));
   const sysById = (id, ev) => sysList(ev).find((q) => q.id === id);
   /** The registration questions a webinar asks: from its chosen form (built under Connecting), else its own custom list. */
+  /** The question ids a form asks, in order: the questions of its pages (duplicates dropped), or, on older forms, its own list. */
+  const formIds = (ev, form) => (form.pageIds ? [...new Set(form.pageIds.flatMap((pid) => (ev.pages || []).find((p) => p.id === pid)?.questionIds || []))] : form.questionIds || []);
   const fieldsOf = (w) => {
     const ev = w.eventId ? eventOf(w.eventId) : null;
     const form = w.formId && ev ? (ev.forms || []).find((f) => f.id === w.formId) : null;
     if (!form) return (w.regFields || []).map((f) => ({ ...f, type: "text", options: [] }));
-    return form.questionIds.map((id) => {
+    return formIds(ev, form).map((id) => {
       const sq = sysById(id, ev);
       if (sq) return sq.core ? null : { id: sq.id, label: sq.label, required: !!sq.required || (form.required || []).includes(id), type: sq.type, options: sq.options || [], system: true };
       const q = (ev.questions || []).find((x) => x.id === id);
       return q ? { id: q.id, label: q.label, required: !!q.required || (form.required || []).includes(id), type: q.type, options: q.options || [] } : null;
     }).filter(Boolean);
+  };
+  /** The steps of a registration form: each page with the ids of its questions (a question appears once, on its first page). */
+  const regPagesOf = (w) => {
+    const ev = w.eventId ? eventOf(w.eventId) : null;
+    const form = w.formId && ev ? (ev.forms || []).find((f) => f.id === w.formId) : null;
+    if (!form?.pageIds) return [];
+    const have = new Set(fieldsOf(w).map((f) => f.id));
+    const used = new Set();
+    return form.pageIds.map((pid) => (ev.pages || []).find((p) => p.id === pid)).filter(Boolean).map((p) => ({
+      id: p.id, name: p.name, description: p.description || "",
+      fieldIds: p.questionIds.filter((id) => have.has(id) && !used.has(id) && used.add(id)),
+    })).filter((p) => p.fieldIds.length > 0);
   };
   const answerFor = (f, raw) => {
     const v = clip(raw, 300);
@@ -215,7 +243,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     qaEnabled: w.qaEnabled !== false,
     showRegistered: w.showRegistered !== false,
     registrationOpen: w.registrationOpen !== false,
-    regFields: fieldsOf(w), formId: w.formId || "",
+    regFields: fieldsOf(w), regPages: regPagesOf(w), formId: w.formId || "",
     maxAttendees: w.maxAttendees || 0,
     spotsLeft: w.maxAttendees ? Math.max(0, w.maxAttendees - regCount(w)) : null,
   });
@@ -223,7 +251,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const publicEvent = (e) => ({
     id: e.id, orgId: e.orgId, orgName: orgOf(e.orgId)?.name || "", orgSlug: orgOf(e.orgId)?.slug || "",
     name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
-    page: publicPage(e), questions: e.questions || [], forms: e.forms || [], systemQuestions: sysList(e),
+    page: publicPage(e), questions: e.questions || [], pages: e.pages || [], forms: e.forms || [], systemQuestions: sysList(e),
   });
   /** The editable landing page for an event, with defaults filled in. Pages saved as plain sections become blocks. */
   const publicPage = (e) => {
@@ -343,7 +371,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (type === "choice" && options.length < 2) throw new HttpError(400, `"${label}" needs at least two options`);
         return { id, label, type, options, required: !!q?.required };
       });
-      for (const f of ev.forms || []) f.questionIds = f.questionIds.filter((id) => seen.has(id) || id.startsWith("sys-"));
+      for (const f of ev.forms || []) f.questionIds = (f.questionIds || []).filter((id) => seen.has(id) || id.startsWith("sys-"));
+      for (const pg of ev.pages || []) pg.questionIds = pg.questionIds.filter((id) => seen.has(id) || id.startsWith("sys-"));
     }
     if (b.sysQuestions !== undefined) {
       const out = {};
@@ -358,6 +387,20 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
       ev.sysQuestions = out;
     }
+    if (b.pages !== undefined) {
+      if (!Array.isArray(b.pages) || b.pages.length > 40) throw new HttpError(400, "An event can have up to 40 pages");
+      const known = new Set([...(ev.questions || []).map((q) => q.id), ...SYSTEM_QUESTIONS.filter((q) => !q.core).map((q) => q.id)]);
+      const seen = new Set();
+      ev.pages = b.pages.map((p) => {
+        const name = clip(p?.name, 80);
+        if (!name) throw new HttpError(400, "Every page needs a name");
+        let id = /^[\w-]{1,24}$/.test(String(p?.id || "")) ? String(p.id) : randomBytes(4).toString("hex");
+        while (seen.has(id)) id = randomBytes(4).toString("hex");
+        seen.add(id);
+        return { id, name, description: clip(p?.description, 300), questionIds: [...new Set((Array.isArray(p.questionIds) ? p.questionIds : []).map(String).filter((q) => known.has(q)))].slice(0, 40) };
+      });
+      for (const f of ev.forms || []) if (f.pageIds) f.pageIds = f.pageIds.filter((id) => seen.has(id));
+    }
     if (b.forms !== undefined) {
       if (!Array.isArray(b.forms) || b.forms.length > 20) throw new HttpError(400, "An event can have up to 20 forms");
       const known = new Set([...(ev.questions || []).map((q) => q.id), ...SYSTEM_QUESTIONS.map((q) => q.id)]);
@@ -368,9 +411,15 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         let id = /^[\w-]{1,24}$/.test(String(f?.id || "")) ? String(f.id) : randomBytes(4).toString("hex");
         while (seen.has(id)) id = randomBytes(4).toString("hex");
         seen.add(id);
-        const questionIds = (Array.isArray(f.questionIds) ? f.questionIds : []).map(String).filter((q) => known.has(q)).slice(0, 60);
-        const required = (Array.isArray(f.required) ? f.required : []).map(String).filter((q) => questionIds.includes(q));
-        return { id, name, description: clip(f?.description, 300), questionIds, required };
+        const pageKnown = new Set((ev.pages || []).map((p) => p.id));
+        const out = { id, name, description: clip(f?.description, 300) };
+        if (Array.isArray(f.pageIds)) {
+          out.pageIds = [...new Set(f.pageIds.map(String).filter((p) => pageKnown.has(p)))].slice(0, 20);
+          out.questionIds = [];
+        } else out.questionIds = (Array.isArray(f.questionIds) ? f.questionIds : []).map(String).filter((q) => known.has(q)).slice(0, 60);
+        const asked = formIds(ev, out);
+        out.required = (Array.isArray(f.required) ? f.required : []).map(String).filter((q) => asked.includes(q));
+        return out;
       });
       for (const w of db.webinars) if (w.eventId === ev.id && w.formId && !seen.has(w.formId)) w.formId = "";
     }

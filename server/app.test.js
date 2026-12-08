@@ -734,3 +734,27 @@ test("a form keeps the creator's chosen questions, order and required flags", as
   const f = (await host.c.call(`/api/webinars/${w.id}`)).json.regFields;
   assert.deepEqual(f.map((x) => [x.label, x.required]), [["Diet", true], ["City", true], ["Job", false]]);
 });
+
+test("forms are built from pages of questions, in any order, and shown page by page", async () => {
+  const host = await makeUser("host", "Pg");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Paged" } })).json;
+  const qs = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { questions: [{ label: "Diet", type: "text" }] } })).json.questions;
+  const pages = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { pages: [
+    { name: "About you", questionIds: ["sys-job", "sys-company", "sys-firstname"] },
+    { name: "Extras", questionIds: [qs[0].id, "sys-job", "sys-bogus"] },
+  ] } })).json.pages;
+  assert.deepEqual(pages[0].questionIds, ["sys-job", "sys-company"]);
+  const [a, b] = pages.map((p) => p.id);
+  const forms = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { forms: [{ name: "Reverse", pageIds: [b, a, "nope"], required: ["sys-company", "sys-city"] }] } })).json.forms;
+  assert.deepEqual(forms[0].pageIds, [b, a]);
+  assert.deepEqual(forms[0].required, ["sys-company"]);
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "P", startsAt: "2030-01-01T10:00:00Z", eventId: ev.id, formId: forms[0].id } })).json;
+  const pub = (await host.c.call(`/api/webinars/${w.id}`)).json;
+  assert.deepEqual(pub.regPages.map((p) => p.name), ["Extras", "About you"]);
+  assert.deepEqual(pub.regPages[0].fieldIds, [qs[0].id, "sys-job"]);
+  assert.deepEqual(pub.regPages[1].fieldIds, ["sys-company"]);
+  assert.deepEqual(pub.regFields.map((f) => f.label), ["Diet", "Job", "Company"]);
+  // removing a page drops it from forms; removing a question drops it from pages
+  const kept = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { pages: [{ id: a, name: "About you", questionIds: ["sys-job"] }] } })).json;
+  assert.deepEqual(kept.forms[0].pageIds, [a]);
+});

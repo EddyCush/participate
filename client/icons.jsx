@@ -15,6 +15,7 @@ const PATHS = {
   form: "M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3",
   ask: "M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 4M12 17h.01",
   lock: "M6 11h12v9H6zM8 11V8a4 4 0 018 0v3",
+  pages: "M8 3h10v14H8zM5 7v14h10",
   set: "M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4",
 };
 export const Icon = ({ name, size = 18 }) => (

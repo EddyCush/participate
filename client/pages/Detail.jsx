@@ -19,13 +19,34 @@ export default function Detail({ id }) {
 
   const [answers, setAnswers] = useState({});
   const setA = (id, v) => setAnswers({ ...answers, [id]: v });
-  const extra = (w?.regFields || []).map((f) => (
+  const [step, setStep] = useState(0);
+  const fieldEl = (f) => (
     <label key={f.id}>{f.label}{f.required ? "" : " (optional)"}
       {f.type === "choice" ? <select value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required}><option value="">Choose…</option>{(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
         : f.type === "longtext" ? <textarea rows={3} value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required} maxLength={300} />
         : <input value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required} maxLength={300} />}
     </label>
-  ));
+  );
+  // A form built from pages is shown one page at a time; otherwise all questions sit on one page.
+  const steps = w?.regPages?.length ? w.regPages : null;
+  const byId = new Map((w?.regFields || []).map((f) => [f.id, f]));
+  const last = !steps || step >= steps.length - 1;
+  const extra = steps ? (
+    <>
+      <h3>{steps[step].name}</h3>
+      {steps[step].description && <p className="muted">{steps[step].description}</p>}
+      {steps[step].fieldIds.map((fid) => byId.get(fid)).filter(Boolean).map(fieldEl)}
+      {steps.length > 1 && <p className="hint">Page {step + 1} of {steps.length}</p>}
+    </>
+  ) : (w?.regFields || []).map(fieldEl);
+  const first = !steps || step === 0;
+  const nav = (
+    <div className="btns">
+      {steps && step > 0 && <button type="button" className="btn ghost" onClick={() => setStep(step - 1)}>← Back</button>}
+      <button className="btn" disabled={busy}>{last ? (busy ? "Registering…" : "Save my seat") : "Next →"}</button>
+    </div>
+  );
+  const submit = (e) => { e.preventDefault(); if (!last) setStep(step + 1); else register(); };
 
   async function register(e) {
     e?.preventDefault?.();
@@ -74,22 +95,24 @@ export default function Detail({ id }) {
           <a className="btn" href={`#/room/${id}`}>{w.status === "live" ? "Join now" : "Open waiting room"}</a>
         </div>
       ) : user ? (
-        <div className="form">
+        <form className="form" onSubmit={submit}>
           <h2>Register</h2>
-          <p className="muted">You'll be registered as <b>{user.name}</b> ({user.email}).</p>
+          {first && <p className="muted">You'll be registered as <b>{user.name}</b> ({user.email}).</p>}
           {extra}
           {error && <p className="error">{error}</p>}
-          <button className="btn" disabled={busy} onClick={register}>{busy ? "Registering…" : "Save my seat"}</button>
-        </div>
+          {nav}
+        </form>
       ) : (orgs.find((o) => o.id === w.orgId)?.allowGuestRegistration ?? true) ? (
-        <form className="form" onSubmit={register}>
+        <form className="form" onSubmit={submit}>
           <h2>Register</h2>
+          {first && <>
           <label>First name<input value={firstName} onChange={(e) => setFirstName(e.target.value)} required maxLength={40} autoComplete="given-name" /></label>
           <label>Last name<input value={lastName} onChange={(e) => setLastName(e.target.value)} required maxLength={40} autoComplete="family-name" /></label>
           <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={120} autoComplete="email" /></label>
+          </>}
           {extra}
           {error && <p className="error">{error}</p>}
-          <button className="btn" disabled={busy}>{busy ? "Registering…" : "Save my seat"}</button>
+          {nav}
           <p className="hint">Or <a href="#/login">sign in</a> to register with your account.</p>
         </form>
       ) : (
