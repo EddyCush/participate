@@ -158,6 +158,19 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const isTeamReg = (r, w, te = teamEmails(w.orgId)) => te.has(r.email) || (r.userId && db.users.some((u) => u.id === r.userId && u.role !== "attendee"));
   const orgRegs = (w) => { const te = teamEmails(w.orgId); return db.registrations.filter((r) => r.webinarId === w.id && !isTeamReg(r, w, te)); };
   const regCount = (w) => orgRegs(w).length;
+  /** The registration questions a webinar asks: from its chosen form (built under Connecting), else its own custom list. */
+  const fieldsOf = (w) => {
+    const ev = w.eventId ? eventOf(w.eventId) : null;
+    const form = w.formId && ev ? (ev.forms || []).find((f) => f.id === w.formId) : null;
+    if (!form) return (w.regFields || []).map((f) => ({ ...f, type: "text", options: [] }));
+    return form.questionIds.map((id) => (ev.questions || []).find((q) => q.id === id)).filter(Boolean).map((q) => ({ id: q.id, label: q.label, required: !!q.required, type: q.type, options: q.options || [] }));
+  };
+  const answerFor = (f, raw) => {
+    const v = clip(raw, 300);
+    if (f.required && !v) throw new HttpError(400, `Please answer: ${f.label}`);
+    if (v && f.type === "choice" && !f.options.includes(v)) throw new HttpError(400, `Please choose one of the options for: ${f.label}`);
+    return v;
+  };
   const publicWebinar = (w) => ({
     id: w.id,
     orgId: w.orgId,
@@ -182,7 +195,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     qaEnabled: w.qaEnabled !== false,
     showRegistered: w.showRegistered !== false,
     registrationOpen: w.registrationOpen !== false,
-    regFields: w.regFields || [],
+    regFields: fieldsOf(w), formId: w.formId || "",
     maxAttendees: w.maxAttendees || 0,
     spotsLeft: w.maxAttendees ? Math.max(0, w.maxAttendees - regCount(w)) : null,
   });
@@ -190,7 +203,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const publicEvent = (e) => ({
     id: e.id, orgId: e.orgId, orgName: orgOf(e.orgId)?.name || "", orgSlug: orgOf(e.orgId)?.slug || "",
     name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
-    page: publicPage(e),
+    page: publicPage(e), questions: e.questions || [], forms: e.forms || [],
   });
   /** The editable landing page for an event, with defaults filled in. Pages saved as plain sections become blocks. */
   const publicPage = (e) => {
@@ -286,6 +299,37 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (b.startsOn !== undefined) ev.startsOn = day(b.startsOn, "Start date");
     if (b.endsOn !== undefined) ev.endsOn = day(b.endsOn, "End date");
     if (b.page !== undefined) ev.page = cleanPage(b.page || {});
+    if (b.questions !== undefined) {
+      if (!Array.isArray(b.questions) || b.questions.length > 40) throw new HttpError(400, "An event can have up to 40 questions");
+      const seen = new Set();
+      ev.questions = b.questions.map((q) => {
+        const label = clip(q?.label, 120);
+        if (!label) throw new HttpError(400, "Every question needs some text");
+        const type = ["text", "longtext", "choice"].includes(q?.type) ? q.type : "text";
+        let id = /^[\w-]{1,24}$/.test(String(q?.id || "")) ? String(q.id) : randomBytes(4).toString("hex");
+        while (seen.has(id)) id = randomBytes(4).toString("hex");
+        seen.add(id);
+        const options = type === "choice" ? (Array.isArray(q.options) ? q.options : []).map((o) => clip(o, 80)).filter(Boolean).slice(0, 20) : [];
+        if (type === "choice" && options.length < 2) throw new HttpError(400, `"${label}" needs at least two options`);
+        return { id, label, type, options, required: !!q?.required };
+      });
+      for (const f of ev.forms || []) f.questionIds = f.questionIds.filter((id) => seen.has(id));
+    }
+    if (b.forms !== undefined) {
+      if (!Array.isArray(b.forms) || b.forms.length > 20) throw new HttpError(400, "An event can have up to 20 forms");
+      const known = new Set((ev.questions || []).map((q) => q.id));
+      const seen = new Set();
+      ev.forms = b.forms.map((f) => {
+        const name = clip(f?.name, 80);
+        if (!name) throw new HttpError(400, "Every form needs a name");
+        let id = /^[\w-]{1,24}$/.test(String(f?.id || "")) ? String(f.id) : randomBytes(4).toString("hex");
+        while (seen.has(id)) id = randomBytes(4).toString("hex");
+        seen.add(id);
+        const questionIds = (Array.isArray(f.questionIds) ? f.questionIds : []).map(String).filter((q) => known.has(q)).slice(0, 12);
+        return { id, name, description: clip(f?.description, 300), questionIds };
+      });
+      for (const w of db.webinars) if (w.eventId === ev.id && w.formId && !seen.has(w.formId)) w.formId = "";
+    }
     if (ev.startsOn && ev.endsOn && ev.endsOn < ev.startsOn) throw new HttpError(400, "The end date can't be before the start date");
   };
   /** A webinar may sit inside an event of its own organisation (or none). */
@@ -320,6 +364,12 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (b.welcomeMessage !== undefined) w.welcomeMessage = clip(b.welcomeMessage, 300);
     if (b.thankYouMessage !== undefined) w.thankYouMessage = clip(b.thankYouMessage, 500);
     for (const k of ["chatEnabled", "qaEnabled", "showRegistered", "registrationOpen"]) if (b[k] !== undefined) w[k] = !!b[k];
+    if (b.formId !== undefined) {
+      const ev = w.eventId ? eventOf(w.eventId) : null;
+      const fid = String(b.formId || "");
+      if (fid && !(ev?.forms || []).some((f) => f.id === fid)) throw new HttpError(400, "Choose a form from this webinar's event");
+      w.formId = fid;
+    }
     if (b.regFields !== undefined) {
       if (!Array.isArray(b.regFields) || b.regFields.length > 8) throw new HttpError(400, "You can ask up to 8 registration questions");
       const seen = new Set();
@@ -803,9 +853,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (w.registrationOpen === false) throw new HttpError(400, "Registration for this webinar is closed");
         if (w.maxAttendees && regCount(w) >= w.maxAttendees) throw new HttpError(400, "This webinar is full");
         const answers = {};
-        for (const f of w.regFields || []) {
-          const v = clip(b.answers?.[f.id], 300);
-          if (f.required && !v) throw new HttpError(400, `Please answer: ${f.label}`);
+        for (const f of fieldsOf(w)) {
+          const v = answerFor(f, b.answers?.[f.id]);
           if (v) answers[f.id] = v;
         }
         reg = { id: randomUUID(), webinarId: w.id, ...person, email, answers, token: randomBytes(18).toString("hex"), at: new Date().toISOString() };
@@ -990,7 +1039,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           const w = byId.get(r.webinarId);
           return { id: r.id, canEdit: canManage(req.user, w), name: r.name, firstName: r.firstName ?? splitName(r.name).firstName, lastName: r.lastName ?? splitName(r.name).lastName, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
         }).sort((a, b) => new Date(b.at) - new Date(a.at));
-        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: w.regFields || [] })) });
+        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: fieldsOf(w) })) });
       }
 
       // Edit one registration record (all of its data).
@@ -1009,9 +1058,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         }
         if (b.answers !== undefined) {
           const answers = {};
-          for (const f of w.regFields || []) {
-            const v = clip(b.answers?.[f.id], 300);
-            if (f.required && !v) throw new HttpError(400, `Please answer: ${f.label}`);
+          for (const f of fieldsOf(w)) {
+            const v = answerFor(f, b.answers?.[f.id]);
             if (v) answers[f.id] = v;
           }
           reg.answers = answers;
@@ -1068,7 +1116,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
             if (w.streamMode === "livekit") need(req.user, "stream.broadcast", w.orgId);
           }
           applyCustom(w, b);
-          if (b.eventId !== undefined) w.eventId = checkEvent(b.eventId, w.orgId);
+          if (b.eventId !== undefined) { w.eventId = checkEvent(b.eventId, w.orgId); if (w.formId && !(eventOf(w.eventId)?.forms || []).some((f) => f.id === w.formId)) w.formId = ""; }
           if (b.status !== undefined) {
             if (!["scheduled", "live", "ended"].includes(b.status)) throw new HttpError(400, "Invalid status");
             w.status = b.status;
@@ -1091,7 +1139,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const w = getWebinar(p[1]);
         if (!canSee(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");
         need(req.user, "registrants.view", w.orgId);
-        const fields = w.regFields || [];
+        const fields = fieldsOf(w);
         const rows = orgRegs(w).map(({ name, firstName, lastName, email, at, answers }) => ({ name, firstName: firstName ?? splitName(name).firstName, lastName: lastName ?? splitName(name).lastName, email, at, answers: answers || {} }));
         if (!p[2]) return send(res, 200, rows);
         // Prefix cells starting with = + - @ to avoid spreadsheet formula injection.

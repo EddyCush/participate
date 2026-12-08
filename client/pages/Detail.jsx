@@ -18,7 +18,14 @@ export default function Detail({ id }) {
   }, [id]);
 
   const [answers, setAnswers] = useState({});
-  const extra = (w?.regFields || []).map((f) => <label key={f.id}>{f.label}{f.required ? "" : " (optional)"}<input value={answers[f.id] || ""} onChange={(e) => setAnswers({ ...answers, [f.id]: e.target.value })} required={f.required} maxLength={300} /></label>);
+  const setA = (id, v) => setAnswers({ ...answers, [id]: v });
+  const extra = (w?.regFields || []).map((f) => (
+    <label key={f.id}>{f.label}{f.required ? "" : " (optional)"}
+      {f.type === "choice" ? <select value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required}><option value="">Choose…</option>{(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
+        : f.type === "longtext" ? <textarea rows={3} value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required} maxLength={300} />
+        : <input value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required} maxLength={300} />}
+    </label>
+  ));
 
   async function register(e) {
     e?.preventDefault?.();

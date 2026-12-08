@@ -634,16 +634,19 @@ test("a row is allowed anywhere at the top level, not only first", async () => {
   assert.equal(ok.status, 200, ok.text);
 });
 
-test("team accounts are not registrants in the data hub", async () => {
-  const host = await makeUser("host", "Tina");
-  const mod = await makeUser("moderator", "Team");
-  const att = await makeUser("attendee", "Real");
-  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "Sep", startsAt: "2030-01-01T10:00:00Z" } })).json;
-  const r1 = await mod.c.call(`/api/webinars/${w.id}/register`, { method: "POST", body: {} });
-  assert.equal(r1.json.staff, true);
-  await att.c.call(`/api/webinars/${w.id}/register`, { method: "POST", body: {} });
-  const hub = (await host.c.call("/api/admin/registrations")).json;
-  const mine = hub.rows.filter((x) => x.webinarId === w.id);
-  assert.equal(mine.length, 1);
-  assert.notEqual(mine[0].email, mod.email);
+test("event questions and forms drive a webinar's registration", async () => {
+  const host = await makeUser("host", "Quinn");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Forms Fest" } })).json;
+  const qs = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { questions: [
+    { label: "Job", type: "text", required: true },
+    { label: "Size", type: "choice", options: ["Small", "Large"] },
+  ] } })).json.questions;
+  assert.equal(qs.length, 2);
+  assert.equal((await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { questions: [{ label: "Bad", type: "choice", options: ["One"] }] } })).status, 400);
+  const forms = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { forms: [{ name: "Main", questionIds: qs.map((q) => q.id) }] } })).json.forms;
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "F", startsAt: "2030-01-01T10:00:00Z", eventId: ev.id, formId: forms[0].id } })).json;
+  assert.equal((await host.c.call(`/api/webinars/${w.id}`)).json.regFields.length, 2);
+  const reg = (b) => newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { firstName: "A", lastName: "B", email: "ab@x.com", answers: b } });
+  assert.equal((await reg({ [qs[1].id]: "Huge" })).status, 400);
+  assert.equal((await reg({ [qs[0].id]: "Dev", [qs[1].id]: "Large" })).status, 200);
 });

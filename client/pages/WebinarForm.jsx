@@ -18,7 +18,7 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
     startsAt: toLocalInput(new Date(Date.now() + 86400000)), streamUrl: "", streamMode: "embed",
     accent: "", coverUrl: "", welcomeMessage: "", thankYouMessage: "", replayUrl: "",
     eventId,
-    chatEnabled: true, qaEnabled: true, showRegistered: true, registrationOpen: true, maxAttendees: 0, regFields: [],
+    chatEnabled: true, qaEnabled: true, showRegistered: true, registrationOpen: true, maxAttendees: 0, regFields: [], formId: "",
   };
   const [f, setF] = useState(editing ? { ...base, ...initial, startsAt: toLocalInput(initial.startsAt), streamUrl: initial.streamUrl || "", maxAttendees: initial.maxAttendees || 0, regFields: initial.regFields || [] } : base);
   const [err, setErr] = useState("");
@@ -37,7 +37,7 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
       streamUrl: f.streamUrl, streamMode: f.streamMode, accent: f.accent, coverUrl: f.coverUrl, welcomeMessage: f.welcomeMessage,
       thankYouMessage: f.thankYouMessage, replayUrl: f.replayUrl, chatEnabled: f.chatEnabled, qaEnabled: f.qaEnabled,
       showRegistered: f.showRegistered, registrationOpen: f.registrationOpen, maxAttendees: Number(f.maxAttendees) || 0,
-      regFields: f.regFields.filter((q) => q.label.trim()),
+      regFields: f.regFields.filter((q) => q.label.trim()), formId: f.formId || "",
     };
     try {
       await api(editing ? `/api/admin/webinars/${initial.id}` : "/api/admin/webinars", { method: editing ? "PATCH" : "POST", body });
@@ -96,7 +96,10 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
         <legend>Registration</legend>
         <label className="check"><input type="checkbox" checked={f.registrationOpen} onChange={flip("registrationOpen")} /> Registration is open</label>
         <label>Attendee limit<input type="number" min="0" max="100000" value={f.maxAttendees} onChange={set("maxAttendees")} /><span className="hint">0 means no limit. People already registered keep their seat.</span></label>
-        <div className="regq">
+        {(() => { const forms = events.find((x) => x.id === f.eventId)?.forms || []; return forms.length > 0 && (
+          <label>Registration form<select value={f.formId || ""} onChange={set("formId")}><option value="">Custom questions (below)</option>{forms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        ); })()}
+        {!f.formId && <div className="regq">
           <p className="hint">Registration questions: name and email are always collected. Add up to 8 more. Answers are stored per show in the Data Hub.</p>
           {f.regFields.map((q, i) => (
             <div className="regq-row" key={q.id || i}>
@@ -106,7 +109,7 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
             </div>
           ))}
           {f.regFields.length < 8 && <button type="button" className="btn small ghost" onClick={() => setF({ ...f, regFields: [...f.regFields, { label: "", required: false }] })}>+ Add question</button>}
-        </div>
+        </div>}
       </fieldset>
 
       <fieldset>

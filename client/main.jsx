@@ -13,6 +13,8 @@ import OrgSettings from "./pages/OrgSettings.jsx";
 import DataHub from "./pages/DataHub.jsx";
 import Landing from "./pages/Landing.jsx";
 import PageEditor from "./pages/PageEditor.jsx";
+import Forms from "./pages/Forms.jsx";
+import Questions from "./pages/Questions.jsx";
 import PagePreview from "./pages/PagePreview.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
@@ -40,6 +42,7 @@ function Sidebar({ hash, open, onClose }) {
   const people = isPlatform || can("users.manage");
   const [orgOpen, setOrgOpen] = useState(true);
   const [evOpen, setEvOpen] = useState(true);
+  const [conOpen, setConOpen] = useState(true);
   const hub = isPlatform || can("registrants.view");
   const initials = (user?.name || "").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
@@ -88,6 +91,15 @@ function Sidebar({ hash, open, onClose }) {
                     <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
                     <NavItem to="#/admin/page" icon="globe" hash={hash}>Public Page</NavItem>
                     {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
+                    <button type="button" className="nav-item nav-parent" aria-expanded={conOpen} onClick={() => setConOpen(!conOpen)}>
+                      <Icon name="link" size={17} /><span>Connecting</span><span className={`chev ${conOpen ? "open" : ""}`} aria-hidden="true">▾</span>
+                    </button>
+                    {conOpen && (
+                      <div className="nav-sub">
+                        <NavItem to="#/admin/forms" icon="form" hash={hash}>Forms</NavItem>
+                        <NavItem to="#/admin/questions" icon="ask" hash={hash}>Questions</NavItem>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -129,6 +141,8 @@ function App() {
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
   else if (parts[0] === "preview" && parts[1]) page = <PagePreview key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "admin" && parts[1] === "page") page = <PageEditor />;
+  else if (parts[0] === "admin" && parts[1] === "forms") page = <Forms />;
+  else if (parts[0] === "admin" && parts[1] === "questions") page = <Questions />;
   else if (parts[0] === "admin" && parts[1] === "data") page = <DataHub key={parts[2] || "list"} webinarId={parts[2]} />;
   else if (parts[0] === "admin" && parts[1] === "settings") page = <OrgSettings />;
   else if (parts[0] === "admin") page = <Admin />;
