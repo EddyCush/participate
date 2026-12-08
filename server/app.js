@@ -888,9 +888,36 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const byId = new Map(ws.map((w) => [w.id, w]));
         const rows = db.registrations.filter((r) => byId.has(r.webinarId)).map((r) => {
           const w = byId.get(r.webinarId);
-          return { name: r.name, firstName: r.firstName ?? splitName(r.name).firstName, lastName: r.lastName ?? splitName(r.name).lastName, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
+          return { id: r.id, canEdit: canManage(req.user, w), name: r.name, firstName: r.firstName ?? splitName(r.name).firstName, lastName: r.lastName ?? splitName(r.name).lastName, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
         }).sort((a, b) => new Date(b.at) - new Date(a.at));
         return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: w.regFields || [] })) });
+      }
+
+      // Edit one registration record (all of its data).
+      if ((p = path.match(/^\/api\/admin\/registrations\/([\w-]+)$/)) && m === "PATCH") {
+        const reg = db.registrations.find((x) => x.id === p[1]);
+        const w = reg && db.webinars.find((x) => x.id === reg.webinarId);
+        if (!w || !canSee(req.user, w)) throw new HttpError(404, "Registration not found");
+        need(req.user, "registrants.view", w.orgId);
+        if (!canManage(req.user, w)) throw new HttpError(403, "You can only edit registrations for webinars you manage");
+        const b = await readBody(req);
+        if (b.firstName !== undefined || b.lastName !== undefined) Object.assign(reg, checkPerson({ firstName: b.firstName ?? reg.firstName, lastName: b.lastName ?? reg.lastName }));
+        if (b.email !== undefined) {
+          const email = checkEmail(b.email);
+          if (db.registrations.some((x) => x.webinarId === w.id && x.id !== reg.id && x.email === email)) throw new HttpError(409, "Someone is already registered with that email");
+          reg.email = email;
+        }
+        if (b.answers !== undefined) {
+          const answers = {};
+          for (const f of w.regFields || []) {
+            const v = clip(b.answers?.[f.id], 300);
+            if (f.required && !v) throw new HttpError(400, `Please answer: ${f.label}`);
+            if (v) answers[f.id] = v;
+          }
+          reg.answers = answers;
+        }
+        store.save();
+        return send(res, 200, { ok: true });
       }
 
       if (m === "POST" && path === "/api/admin/webinars") {

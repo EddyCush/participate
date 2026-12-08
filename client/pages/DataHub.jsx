@@ -17,6 +17,8 @@ export default function DataHub({ webinarId }) {
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [show, setShow] = useState(webinarId || "");
+  const [editing, setEditing] = useState(null);
+  const [version, setVersion] = useState(0);
   const inOrg = !isPlatform || orgs.some((o) => o.id === activeOrg);
 
   // Open on the first event when none has been chosen yet.
@@ -31,7 +33,7 @@ export default function DataHub({ webinarId }) {
       .then((d) => { setData(d); setError(""); })
       .catch((e) => setError(e.message))
       .finally(() => setReady(true));
-  }, [user, activeOrg, activeEvent, webinarId]);
+  }, [user, activeOrg, activeEvent, webinarId, version]);
 
   // Columns follow the registration form: first name, last name, each question, then email and show.
   const byWebinar = useMemo(() => new Map(data.webinars.map((w) => [w.id, w])), [data]);
@@ -58,6 +60,10 @@ export default function DataHub({ webinarId }) {
   if (loading) return <p className="muted">Loading…</p>;
   if (!user) return <Login next="#/admin/data" />;
   if (!isPlatform && !can("registrants.view")) return <p className="error">You don't have permission to view registration data.</p>;
+
+  if (editing) {
+    return <EditRecord row={editing} fields={byWebinar.get(editing.webinarId)?.regFields || []} onDone={(saved) => { setEditing(null); if (saved) setVersion((v) => v + 1); }} />;
+  }
 
   const ev = events.find((e) => e.id === activeEvent);
   const orgName = orgs.find((o) => o.id === activeOrg)?.name;
@@ -93,13 +99,49 @@ export default function DataHub({ webinarId }) {
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}<th>Email</th><th>Show</th><th>Registered</th></tr></thead>
+          <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}<th>Email</th><th>Show</th><th>Registered</th><th></th></tr></thead>
           <tbody>
-            {rows.map((r, i) => { return <tr key={i}>{columns.map((c) => <td key={c}>{answer(r, c) || "–"}</td>)}<td>{r.email}</td><td>{r.webinar}</td><td>{fmtDate(r.at)}</td></tr>; })}
-            {rows.length === 0 && <tr><td colSpan={3 + columns.length} className="muted">{!ready ? "Loading…" : data.rows.length ? "No registrations match." : "No registrations yet."}</td></tr>}
+            {rows.map((r, i) => { return <tr key={i}>{columns.map((c) => <td key={c}>{answer(r, c) || "–"}</td>)}<td>{r.email}</td><td>{r.webinar}</td><td>{fmtDate(r.at)}</td><td>{r.canEdit && <button className="btn small ghost" onClick={() => setEditing(r)}>Edit</button>}</td></tr>; })}
+            {rows.length === 0 && <tr><td colSpan={4 + columns.length} className="muted">{!ready ? "Loading…" : data.rows.length ? "No registrations match." : "No registrations yet."}</td></tr>}
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+/** Edit every piece of data held for one registration, in the page rather than a pop-up. */
+function EditRecord({ row, fields, onDone }) {
+  const [f, setF] = useState({ firstName: row.firstName || "", lastName: row.lastName || "", email: row.email, answers: { ...row.answers } });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/registrations/${row.id}`, { method: "PATCH", body: f });
+      onDone(true);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section>
+      <p className="small"><a href="#" onClick={(e) => { e.preventDefault(); onDone(false); }}>← Back to Data Hub</a></p>
+      <h1>Edit record</h1>
+      <p className="muted small">{row.webinar} · registered {fmtDate(row.at)}</p>
+      <form className="form wide" onSubmit={save}>
+        <label>First name<input value={f.firstName} onChange={(e) => setF({ ...f, firstName: e.target.value })} required maxLength={40} /></label>
+        <label>Last name<input value={f.lastName} onChange={(e) => setF({ ...f, lastName: e.target.value })} required maxLength={40} /></label>
+        <label>Email<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required maxLength={120} /></label>
+        {fields.map((q) => <label key={q.id}>{q.label}{q.required ? "" : " (optional)"}<input value={f.answers[q.id] || ""} onChange={(e) => setF({ ...f, answers: { ...f.answers, [q.id]: e.target.value } })} required={q.required} maxLength={300} /></label>)}
+        {error && <p className="error">{error}</p>}
+        <div className="btns"><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button><button type="button" className="btn ghost" onClick={() => onDone(false)}>Cancel</button></div>
+      </form>
     </section>
   );
 }

@@ -550,3 +550,18 @@ test("first and last names are stored separately", async () => {
   assert.equal(u.status, 201, u.text);
   assert.equal(u.json.lastName, "Lee");
 });
+
+test("a registration record can be edited", async () => {
+  const c = await oa.call("/api/admin/webinars", { method: "POST", body: { title: "Edit show", host: "H", startsAt: new Date(Date.now() + 864e5).toISOString(), streamMode: "embed", regFields: [{ label: "Job" }] } });
+  const w = c.json;
+  await newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { firstName: "Al", lastName: "Bee", email: "al@example.com" } });
+  const row = (await oa.call("/api/admin/registrations")).json.rows.find((r) => r.email === "al@example.com");
+  assert.ok(row.canEdit);
+  const p = await oa.call(`/api/admin/registrations/${row.id}`, { method: "PATCH", body: { lastName: "Cee", email: "al2@example.com", answers: { [w.regFields[0].id]: "Chef" } } });
+  assert.equal(p.status, 200, p.text);
+  const after = (await oa.call("/api/admin/registrations")).json.rows.find((r) => r.id === row.id);
+  assert.equal(after.lastName, "Cee");
+  assert.equal(after.email, "al2@example.com");
+  assert.equal(after.answers[w.regFields[0].id], "Chef");
+  assert.equal((await newClient().call(`/api/admin/registrations/${row.id}`, { method: "PATCH", body: {} })).status, 401);
+});
