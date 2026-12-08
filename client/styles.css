@@ -463,3 +463,8 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 /* Large screens: let wide content breathe */
 @media (min-width: 1600px) { main { max-width: 1320px; } body { font-size: 16px; } }
 @media print { .sidebar, .mobilebar, .topnav, .scrim { display: none !important; } body { background: #fff; color: #000; } }
+
+/* Event menu: one flat list under the event name */
+.nav-sub { margin-left: 12px; padding-left: 6px; }
+.nav-sub .nav-item span { overflow-wrap: normal; word-break: normal; }
+.nav-label { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; padding: 4px 12px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }

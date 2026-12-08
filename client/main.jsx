@@ -80,27 +80,16 @@ function Sidebar({ hash, open, onClose }) {
           )}
           {staff ? (
             <>
-              <div className="nav-split">
-                <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin"}>Events</NavItem>
-                <button type="button" className="nav-toggle" aria-label="Show or hide the selected event" aria-expanded={evOpen} onClick={() => setEvOpen(!evOpen)}><span className={`chev ${evOpen ? "open" : ""}`} aria-hidden="true">▾</span></button>
-              </div>
-              {evOpen && activeEventObj && (
+              <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin"}>Events</NavItem>
+              {activeEventObj && (
                 <div className="nav-sub">
                   <NavItem to={`#/admin/e/${activeEventObj.id}`} icon="bld" hash={hash} match={(p) => p === `/admin/e/${activeEventObj.id}`}>{activeEventObj.name}</NavItem>
-                  <div className="nav-sub">
-                    <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
-                    <NavItem to="#/admin/page" icon="globe" hash={hash}>Public Page</NavItem>
-                    {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
-                    <button type="button" className="nav-item nav-parent" aria-expanded={conOpen} onClick={() => setConOpen(!conOpen)}>
-                      <Icon name="link" size={17} /><span>Connecting</span><span className={`chev ${conOpen ? "open" : ""}`} aria-hidden="true">▾</span>
-                    </button>
-                    {conOpen && (
-                      <div className="nav-sub">
-                        <NavItem to="#/admin/forms" icon="form" hash={hash}>Forms</NavItem>
-                        <NavItem to="#/admin/questions" icon="ask" hash={hash}>Questions</NavItem>
-                      </div>
-                    )}
-                  </div>
+                  <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
+                  <NavItem to="#/admin/page" icon="globe" hash={hash}>Public Page</NavItem>
+                  {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
+                  <div className="nav-label"><Icon name="link" size={15} /><span>Connecting</span></div>
+                  <NavItem to="#/admin/forms" icon="form" hash={hash}>Forms</NavItem>
+                  <NavItem to="#/admin/questions" icon="ask" hash={hash}>Questions</NavItem>
                 </div>
               )}
             </>
