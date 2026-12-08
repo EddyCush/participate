@@ -78,11 +78,44 @@ function Block({ b, ev, id }) {
 }
 
 /** The landing page itself. Used for the real page and for the live preview in the editor. */
-export default function PageView({ ev, page: pg, right, preview = false }) {
+export default function PageView({ ev, page: pg, right, preview = false, onReorder }) {
   const root = useRef(null);
   const [open, setOpen] = useState(false);
   const pre = preview ? "pv-" : "";
-  const blocks = pg.blocks.filter((b) => !b.hidden);
+  const entries = pg.blocks.map((b, i) => ({ b, i })).filter((x) => !x.b.hidden);
+  const blocks = entries.map((x) => x.b);
+  const [drag, setDrag] = useState(null); // { from, over } using positions in pg.blocks; over null = the end
+
+  // Drag a block by its handle (mouse or touch) and drop it where the line shows.
+  const startDrag = (e, from) => {
+    if (!onReorder) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture?.(e.pointerId);
+    const scroller = root.current?.closest(".preview-scroll");
+    let over = from;
+    const target = (y) => {
+      const els = [...root.current.querySelectorAll("[data-bi]")];
+      for (const el of els) { const r = el.getBoundingClientRect(); if (y < r.top + r.height / 2) return Number(el.dataset.bi); }
+      return null;
+    };
+    setDrag({ from, over: from });
+    const move = (ev) => {
+      if (scroller) { const r = scroller.getBoundingClientRect(); if (ev.clientY < r.top + 40) scroller.scrollBy(0, -14); else if (ev.clientY > r.bottom - 40) scroller.scrollBy(0, 14); }
+      over = target(ev.clientY);
+      setDrag({ from, over });
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      setDrag(null);
+      if (over !== from) onReorder(from, over);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
   const jump = (e, anchor) => { e.preventDefault(); setOpen(false); root.current?.querySelector(`#${pre}${anchor}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const style = { ...(pg.accent ? { "--accent": pg.accent, "--accent-2": pg.accent } : {}), ...(safe(pg.bgUrl) ? { backgroundImage: `url("${pg.bgUrl}")` } : {}) };
   const heroH = { small: 200, medium: 320, large: 480 }[pg.heroHeight] || 320;
@@ -117,7 +150,13 @@ export default function PageView({ ev, page: pg, right, preview = false }) {
           </>
         )}
         <Rich text={pg.intro || ev.description} />
-        {blocks.map((b) => <div key={b.id} className="land-block"><Block b={b} ev={ev} id={`${pre}b-${b.id}`} /></div>)}
+        {entries.map(({ b, i }) => (
+          <div key={b.id} data-bi={i} className={`land-block ${onReorder ? "draggable" : ""} ${drag?.from === i ? "dragging" : ""} ${drag && drag.over === i && drag.over !== drag.from ? "drop-before" : ""}`}>
+            {onReorder && <button type="button" className="drag-handle" aria-label="Drag to move this block" title="Drag to move" onPointerDown={(e) => startDrag(e, i)}>⠿</button>}
+            <Block b={b} ev={ev} id={`${pre}b-${b.id}`} />
+          </div>
+        ))}
+        {drag && drag.over === null && <div className="drop-end" />}
       </div>
 
       {(pg.footer.text || pg.footer.links.length > 0) && (

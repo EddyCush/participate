@@ -327,3 +327,15 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .blk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .blk-head b { text-transform: none; }
 .sub-row { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+
+/* Drag and drop in the live preview */
+.land-block { position: relative; }
+.land-block.draggable { border-radius: 12px; outline: 1px dashed transparent; transition: outline-color .1s; }
+.land-block.draggable:hover { outline-color: var(--line); }
+.drag-handle { position: absolute; left: -2px; top: -2px; z-index: 5; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--muted); font-size: 1.1rem; cursor: grab; touch-action: none; opacity: .0; transition: opacity .1s; display: grid; place-items: center; padding: 0; }
+.land-block.draggable:hover .drag-handle, .drag-handle:focus-visible, .land-block.dragging .drag-handle { opacity: 1; }
+@media (hover: none) { .drag-handle { opacity: .85; } }
+.land-block.dragging { opacity: .45; }
+.land-block.drop-before::before, .drop-end { content: ""; display: block; height: 4px; border-radius: 4px; background: var(--accent); margin: -4px 0 8px; }
+.drop-end { margin: 8px 0; }
+.drag-handle:active { cursor: grabbing; }

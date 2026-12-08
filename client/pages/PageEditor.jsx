@@ -100,6 +100,17 @@ export default function PageEditor() {
   const set = (k) => (e) => edit({ [k]: e.target.value });
   const setBlocks = (blocks) => edit({ blocks });
   const patchBlock = (i, patch) => setBlocks(pg.blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  // Called by the preview when a block is dropped: put it before block `before` (null = the end).
+  const reorder = (from, before) => {
+    setPg((p) => {
+      const list = [...p.blocks];
+      const [item] = list.splice(from, 1);
+      let at = before === null ? list.length : before > from ? before - 1 : before;
+      list.splice(at, 0, item);
+      return { ...p, blocks: list };
+    });
+    setSaved(false);
+  };
   const addBlock = () => setBlocks([...pg.blocks, { id: uid(), type: newType, hidden: false, menuLabel: "", ...TYPES[newType][1]() }]);
 
   async function save(e) {
@@ -199,10 +210,11 @@ export default function PageEditor() {
 
         <aside className="preview-pane">
           <div className="preview-bar">
-            <span>Live preview</span>
-            <span className="btns"><button type="button" className={`btn small ${phone ? "ghost" : ""}`} onClick={() => setPhone(false)}>Desktop</button><button type="button" className={`btn small ${phone ? "" : "ghost"}`} onClick={() => setPhone(true)}>Phone</button></span>
+            <span>Live preview · drag <b>⠿</b> to move blocks</span>
+            <span className="btns">
+              <button type="button" className="btn small" disabled={busy} onClick={save}>{busy ? "Saving…" : saved ? "Saved ✓" : "Save"}</button><button type="button" className={`btn small ${phone ? "ghost" : ""}`} onClick={() => setPhone(false)}>Desktop</button><button type="button" className={`btn small ${phone ? "" : "ghost"}`} onClick={() => setPhone(true)}>Phone</button></span>
           </div>
-          <div className="preview-scroll"><div className={`preview-frame ${phone ? "phone" : ""}`}><PageView ev={previewEv} page={pg} preview right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} /></div></div>
+          <div className="preview-scroll"><div className={`preview-frame ${phone ? "phone" : ""}`}><PageView ev={previewEv} page={pg} preview onReorder={reorder} right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} /></div></div>
         </aside>
       </div>
     </section>
