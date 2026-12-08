@@ -566,17 +566,33 @@ test("a registration record can be edited", async () => {
   assert.equal((await newClient().call(`/api/admin/registrations/${row.id}`, { method: "PATCH", body: {} })).status, 401);
 });
 
-test("event landing page content and registrant landing", async () => {
+test("event landing page blocks and registrant landing", async () => {
   const ev = (await oa.call("/api/admin/events", { method: "POST", body: { name: "Landing event" } })).json;
-  const bad = await oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { menu: [{ label: "X", url: "http://insecure.example" }] } } });
-  assert.equal(bad.status, 400);
-  const ok = await oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { headline: "Welcome", intro: "Hi", sections: [{ title: "Venue", body: "Here" }], menu: [{ label: "Help", url: "https://example.com" }] } } });
+  const patch = (page) => oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page } });
+  assert.equal((await patch({ menu: [{ label: "X", url: "http://insecure.example" }] })).status, 400);
+  assert.equal((await patch({ blocks: [{ type: "nope" }] })).status, 400);
+  assert.equal((await patch({ blocks: [{ type: "button", label: "Go", url: "javascript:alert(1)" }] })).status, 400);
+  const ok = await patch({
+    headline: "Welcome", intro: "Hi", theme: "light",
+    blocks: [
+      { type: "heading", text: "Hello", size: "h1", menuLabel: "Top" },
+      { type: "video", url: "https://vimeo.com/123456789" },
+      { type: "button", label: "Register", url: "https://example.com", style: "outline" },
+      { type: "agenda", title: "Agenda", items: [{ time: "10:00", title: "Start" }] },
+      { type: "faq", items: [{ q: "Why?", a: "Because" }] },
+      { type: "webinars", title: "Webinars" },
+    ],
+    menu: [{ label: "Help", url: "https://example.com" }],
+    footer: { text: "Thanks", links: [{ label: "Privacy", url: "https://example.com/privacy" }] },
+  });
   assert.equal(ok.status, 200, ok.text);
-  const pub = await newClient().call(`/api/events/${ev.id}`);
-  assert.equal(pub.json.page.headline, "Welcome");
-  assert.equal(pub.json.page.sections[0].title, "Venue");
-  assert.ok(pub.json.page.sections[0].id);
+  const pub = (await newClient().call(`/api/events/${ev.id}`)).json.page;
+  assert.equal(pub.headline, "Welcome");
+  assert.equal(pub.theme, "light");
+  assert.equal(pub.blocks.length, 6);
+  assert.ok(pub.blocks[0].id);
+  assert.equal(pub.blocks[1].url, "https://player.vimeo.com/video/123456789");
+  assert.equal(pub.footer.links[0].label, "Privacy");
   const att = await makeUser("attendee", "Reg");
-  const land = await att.c.call("/api/me/landing");
-  assert.equal(land.status, 200);
+  assert.equal((await att.c.call("/api/me/landing")).status, 200);
 });

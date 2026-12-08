@@ -186,16 +186,75 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
     page: publicPage(e),
   });
-  /** The editable landing page for an event, with defaults filled in. */
+  /** The editable landing page for an event, with defaults filled in. Pages saved as plain sections become blocks. */
   const publicPage = (e) => {
     const p = e.page || {};
-    return { headline: p.headline || "", intro: p.intro || "", heroUrl: p.heroUrl || "", accent: p.accent || "", sections: p.sections || [], menu: p.menu || [] };
+    let blocks = p.blocks;
+    if (!blocks) {
+      blocks = (p.sections || []).map((x) => ({ id: x.id, type: "text", title: x.title, body: x.body || "", imageUrl: x.imageUrl || "", menuLabel: x.title }));
+      blocks.push({ id: "webinars", type: "webinars", title: "Webinars", menuLabel: "Webinars" });
+    }
+    return {
+      headline: p.headline || "", intro: p.intro || "", heroUrl: p.heroUrl || "", heroHeight: p.heroHeight || "medium", heroOverlay: !!p.heroOverlay,
+      accent: p.accent || "", theme: p.theme || "dark", font: p.font || "sans", bgUrl: p.bgUrl || "", logoUrl: p.logoUrl || "",
+      blocks, menu: p.menu || [], footer: p.footer || { text: "", links: [] },
+    };
   };
+
   const day = (v, label) => {
     const s = clip(v, 10);
     if (!s) return "";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || isNaN(new Date(s))) throw new HttpError(400, `${label} must be a date`);
     return s;
+  };
+  const rid = (v) => (/^[\w-]{1,24}$/.test(String(v || "")) ? String(v) : randomBytes(4).toString("hex"));
+  const pick = (v, list, d) => (list.includes(v) ? v : d);
+  const cleanPage = (pg) => {
+    const link = (v, label) => { const u = clip(v, 500); if (!u) return ""; if (!/^https:\/\//i.test(u)) throw new HttpError(400, `${label} must start with https://`); return u; };
+    const arr = (v, max, label) => { if (v === undefined || v === null) return []; if (!Array.isArray(v) || v.length > max) throw new HttpError(400, `${label}: up to ${max} items`); return v; };
+    const need = (v, msg) => { if (!v) throw new HttpError(400, msg); return v; };
+    const accent = clip(pg.accent, 7);
+    if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) throw new HttpError(400, "Accent colour must look like #8b7cff");
+    const TYPES = ["heading", "text", "image", "video", "button", "columns", "gallery", "speakers", "agenda", "countdown", "faq", "contact", "divider", "spacer", "webinars"];
+    const block = (x) => {
+      const type = pick(x?.type, TYPES, "");
+      if (!type) throw new HttpError(400, "Unknown block type");
+      const o = { id: rid(x.id), type, hidden: !!x.hidden, menuLabel: clip(x.menuLabel, 30) };
+      if (type === "heading") Object.assign(o, { text: need(clip(x.text, 120), "A heading needs some text"), size: pick(x.size, ["h1", "h2", "h3"], "h2"), align: pick(x.align, ["left", "center"], "left") });
+      if (type === "text") Object.assign(o, { title: clip(x.title, 80), body: clip(x.body, 4000), imageUrl: link(x.imageUrl, "Image") });
+      if (type === "image") Object.assign(o, { url: need(link(x.url, "Image"), "An image block needs an image address"), caption: clip(x.caption, 200), link: link(x.link, "Image link"), width: pick(x.width, ["full", "half"], "full") });
+      if (type === "video") Object.assign(o, { url: toEmbedUrl(need(link(x.url, "Video"), "A video block needs a video link")), caption: clip(x.caption, 200) });
+      if (type === "button") Object.assign(o, { label: need(clip(x.label, 40), "A button needs a label"), url: need(link(x.url, "Button link"), "A button needs a link"), style: pick(x.style, ["solid", "outline"], "solid"), align: pick(x.align, ["left", "center"], "left") });
+      if (type === "columns") o.cols = arr(x.cols, 3, "Columns").map((c) => ({ title: clip(c?.title, 80), body: clip(c?.body, 2000), imageUrl: link(c?.imageUrl, "Column image") }));
+      if (type === "gallery") Object.assign(o, { title: clip(x.title, 80), images: arr(x.images, 8, "Gallery").map((i) => ({ url: need(link(i?.url, "Image"), "Every gallery image needs an address"), caption: clip(i?.caption, 120), link: link(i?.link, "Image link") })) });
+      if (type === "speakers") Object.assign(o, { title: clip(x.title, 80), people: arr(x.people, 12, "People").map((p) => ({ name: need(clip(p?.name, 80), "Every person needs a name"), role: clip(p?.role, 80), bio: clip(p?.bio, 500), photoUrl: link(p?.photoUrl, "Photo") })) });
+      if (type === "agenda") Object.assign(o, { title: clip(x.title, 80), items: arr(x.items, 20, "Agenda").map((i) => ({ time: clip(i?.time, 30), title: need(clip(i?.title, 120), "Every agenda item needs a title"), detail: clip(i?.detail, 300) })) });
+      if (type === "countdown") {
+        const target = clip(x.target, 30);
+        if (target && isNaN(new Date(target))) throw new HttpError(400, "The countdown date isn't valid");
+        Object.assign(o, { label: clip(x.label, 80), target: target ? new Date(target).toISOString() : "" });
+      }
+      if (type === "faq") Object.assign(o, { title: clip(x.title, 80), items: arr(x.items, 15, "FAQ").map((i) => ({ q: need(clip(i?.q, 200), "Every question needs text"), a: clip(i?.a, 1000) })) });
+      if (type === "contact") {
+        const email = clip(x.email, 120);
+        if (email && !EMAIL.test(email)) throw new HttpError(400, "Please enter a valid contact email");
+        Object.assign(o, { title: clip(x.title, 80), text: clip(x.text, 500), email });
+      }
+      if (type === "spacer") o.size = pick(x.size, ["small", "medium", "large"], "medium");
+      if (type === "webinars") o.title = clip(x.title, 80) || "Webinars";
+      return o;
+    };
+    const page = {
+      headline: clip(pg.headline, 120), intro: clip(pg.intro, 2000), heroUrl: link(pg.heroUrl, "Banner image"),
+      heroHeight: pick(pg.heroHeight, ["small", "medium", "large"], "medium"), heroOverlay: !!pg.heroOverlay,
+      accent: accent.toLowerCase(), theme: pick(pg.theme, ["dark", "light"], "dark"), font: pick(pg.font, ["sans", "serif"], "sans"),
+      bgUrl: link(pg.bgUrl, "Background image"), logoUrl: link(pg.logoUrl, "Logo"),
+      blocks: arr(pg.blocks, 40, "Blocks").map(block),
+      menu: arr(pg.menu, 6, "Menu links").map((x) => ({ id: rid(x?.id), label: need(clip(x?.label, 30), "Every menu link needs a label"), url: need(link(x?.url, "Menu link"), "Every menu link needs an address") })),
+      footer: { text: clip(pg.footer?.text, 300), links: arr(pg.footer?.links, 4, "Footer links").map((x) => ({ label: need(clip(x?.label, 30), "Every footer link needs a label"), url: need(link(x?.url, "Footer link"), "Every footer link needs an address") })) },
+    };
+    if (JSON.stringify(page).length > 90000) throw new HttpError(400, "This page has too much content. Remove some blocks or text.");
+    return page;
   };
   const applyEvent = (ev, b, creating) => {
     if (creating || b.name !== undefined) {
@@ -206,32 +265,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (b.description !== undefined) ev.description = clip(b.description, 2000);
     if (b.startsOn !== undefined) ev.startsOn = day(b.startsOn, "Start date");
     if (b.endsOn !== undefined) ev.endsOn = day(b.endsOn, "End date");
-    if (b.page !== undefined) {
-      const pg = b.page || {};
-      const link = (v, label) => { const u = clip(v, 500); if (!u) return ""; if (!/^https:\/\//i.test(u)) throw new HttpError(400, `${label} must start with https://`); return u; };
-      const accent = clip(pg.accent, 7);
-      if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) throw new HttpError(400, "Accent colour must look like #8b7cff");
-      if (!Array.isArray(pg.sections || []) || (pg.sections || []).length > 8) throw new HttpError(400, "You can add up to 8 sections");
-      if (!Array.isArray(pg.menu || []) || (pg.menu || []).length > 6) throw new HttpError(400, "You can add up to 6 menu links");
-      ev.page = {
-        headline: clip(pg.headline, 120),
-        intro: clip(pg.intro, 2000),
-        heroUrl: link(pg.heroUrl, "Banner image"),
-        accent: accent.toLowerCase(),
-        sections: (pg.sections || []).map((x) => {
-          const title = clip(x?.title, 80);
-          if (!title) throw new HttpError(400, "Every section needs a title");
-          return { id: /^[\w-]{1,24}$/.test(String(x?.id || "")) ? String(x.id) : randomBytes(4).toString("hex"), title, body: clip(x?.body, 4000), imageUrl: link(x?.imageUrl, "Section image") };
-        }),
-        menu: (pg.menu || []).map((x) => {
-          const label = clip(x?.label, 30);
-          if (!label) throw new HttpError(400, "Every menu link needs a label");
-          const url = link(x?.url, "Menu link");
-          if (!url) throw new HttpError(400, "Every menu link needs an address");
-          return { id: /^[\w-]{1,24}$/.test(String(x?.id || "")) ? String(x.id) : randomBytes(4).toString("hex"), label, url };
-        }),
-      };
-    }
+    if (b.page !== undefined) ev.page = cleanPage(b.page || {});
     if (ev.startsOn && ev.endsOn && ev.endsOn < ev.startsOn) throw new HttpError(400, "The end date can't be before the start date");
   };
   /** A webinar may sit inside an event of its own organisation (or none). */

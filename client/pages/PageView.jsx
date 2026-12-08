@@ -1,0 +1,131 @@
+import { Fragment, useEffect, useRef, useState } from "react";
+import { fmtDate } from "../api.js";
+import { eventDates } from "./Events.jsx";
+import { StatusBadge } from "./Home.jsx";
+
+const safe = (u) => (/^https:\/\//i.test(u || "") ? u : "");
+
+/** Small, safe formatting: blank line = new paragraph, "- " = bullet, **bold**, *italic*, [label](https://link). */
+function inline(text) {
+  const out = [];
+  const re = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
+  let last = 0, m, i = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1]) out.push(<strong key={i++}>{m[1]}</strong>);
+    else if (m[2]) out.push(<em key={i++}>{m[2]}</em>);
+    else out.push(<a key={i++} href={m[4]} target="_blank" rel="noopener noreferrer">{m[3]}</a>);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+export function Rich({ text, className = "desc" }) {
+  const paras = String(text || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  return paras.map((p, i) => {
+    const lines = p.split("\n");
+    if (lines.every((l) => /^\s*[-•]\s+/.test(l))) return <ul key={i} className="rich-list">{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*[-•]\s+/, ""))}</li>)}</ul>;
+    return <p key={i} className={className}>{lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l)}</Fragment>)}</p>;
+  });
+}
+
+function Countdown({ label, target }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (!target) return <p className="muted">Set a date for the countdown.</p>;
+  const left = Math.max(0, new Date(target) - now);
+  const parts = [["days", Math.floor(left / 864e5)], ["hours", Math.floor(left / 36e5) % 24], ["minutes", Math.floor(left / 6e4) % 60], ["seconds", Math.floor(left / 1e3) % 60]];
+  return (
+    <div className="countdown">
+      {label && <p className="muted">{label}</p>}
+      <div className="cd-row">{parts.map(([n, v]) => <div key={n} className="cd-cell"><b>{String(v).padStart(2, "0")}</b><span>{n}</span></div>)}</div>
+    </div>
+  );
+}
+
+function Block({ b, ev, id }) {
+  const T = ({ children }) => (children ? <h2 className="section">{children}</h2> : null);
+  switch (b.type) {
+    case "heading": { const H = b.size || "h2"; return <H className={`land-h ${b.size} ${b.align === "center" ? "center" : ""}`} id={id}>{b.text}</H>; }
+    case "text": return <section id={id}><T>{b.title}</T>{safe(b.imageUrl) && <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" />}<Rich text={b.body} /></section>;
+    case "image": {
+      const img = <img className="cover" src={safe(b.url)} alt={b.caption || ""} referrerPolicy="no-referrer" />;
+      return <figure id={id} className={`land-fig ${b.width}`}>{safe(b.link) ? <a href={b.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
+    }
+    case "video": return <figure id={id} className="land-fig full">{safe(b.url) ? <div className="land-video"><iframe src={b.url} title={b.caption || "Video"} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div> : <p className="muted">Add a video link.</p>}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
+    case "button": return <p id={id} className={b.align === "center" ? "center" : ""}><a className={`btn ${b.style === "outline" ? "ghost" : ""}`} href={safe(b.url) || undefined} target="_blank" rel="noopener noreferrer">{b.label || "Button"}</a></p>;
+    case "columns": return <div id={id} className="land-cols" style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cols.length)}, minmax(0, 1fr))` }}>{b.cols.map((c, i) => <div key={i}>{safe(c.imageUrl) && <img className="cover" src={c.imageUrl} alt="" referrerPolicy="no-referrer" />}{c.title && <h3>{c.title}</h3>}<Rich text={c.body} /></div>)}</div>;
+    case "gallery": return <section id={id}><T>{b.title}</T><div className="land-gallery">{b.images.map((g, i) => { const img = <img src={safe(g.url)} alt={g.caption || ""} referrerPolicy="no-referrer" />; return <figure key={i}>{safe(g.link) ? <a href={g.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{g.caption && <figcaption className="muted small">{g.caption}</figcaption>}</figure>; })}</div></section>;
+    case "speakers": return <section id={id}><T>{b.title}</T><div className="land-people">{b.people.map((p, i) => <div key={i} className="card person">{safe(p.photoUrl) ? <img src={p.photoUrl} alt="" referrerPolicy="no-referrer" /> : <span className="avatar big">{p.name.slice(0, 1)}</span>}<b>{p.name}</b>{p.role && <span className="muted small">{p.role}</span>}{p.bio && <p className="small">{p.bio}</p>}</div>)}</div></section>;
+    case "agenda": return <section id={id}><T>{b.title}</T><ul className="land-agenda">{b.items.map((a, i) => <li key={i}><span className="time">{a.time}</span><div><b>{a.title}</b>{a.detail && <p className="muted small">{a.detail}</p>}</div></li>)}</ul></section>;
+    case "countdown": return <section id={id}><Countdown label={b.label} target={b.target} /></section>;
+    case "faq": return <section id={id}><T>{b.title}</T>{b.items.map((f, i) => <details key={i} className="faq"><summary>{f.q}</summary><Rich text={f.a} /></details>)}</section>;
+    case "contact": return <section id={id}><T>{b.title}</T><Rich text={b.text} />{b.email && <p><a href={`mailto:${b.email}`}>{b.email}</a></p>}</section>;
+    case "divider": return <hr id={id} className="land-hr" />;
+    case "spacer": return <div id={id} style={{ height: { small: 12, medium: 32, large: 64 }[b.size || "medium"] }} />;
+    case "webinars": return (
+      <section id={id}>
+        <T>{b.title || "Webinars"}</T>
+        {ev.webinars.length === 0 ? <p className="muted">No webinars yet.</p> : (
+          <ul className="admin-list">{ev.webinars.map((w) => (
+            <li key={w.id}><a className="card" href={`#/w/${w.id}`}><StatusBadge status={w.status} /> <b>{w.title}</b><br /><span className="muted">{fmtDate(w.startsAt)}{w.host && ` · ${w.host}`}</span></a></li>
+          ))}</ul>
+        )}
+      </section>
+    );
+    default: return null;
+  }
+}
+
+/** The landing page itself. Used for the real page and for the live preview in the editor. */
+export default function PageView({ ev, page: pg, right, preview = false }) {
+  const root = useRef(null);
+  const [open, setOpen] = useState(false);
+  const pre = preview ? "pv-" : "";
+  const blocks = pg.blocks.filter((b) => !b.hidden);
+  const jump = (e, anchor) => { e.preventDefault(); setOpen(false); root.current?.querySelector(`#${pre}${anchor}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const style = { ...(pg.accent ? { "--accent": pg.accent, "--accent-2": pg.accent } : {}), ...(safe(pg.bgUrl) ? { backgroundImage: `url("${pg.bgUrl}")` } : {}) };
+  const heroH = { small: 200, medium: 320, large: 480 }[pg.heroHeight] || 320;
+  const title = pg.headline || ev.name;
+  const sub = [pg.headline && ev.name, eventDates(ev)].filter(Boolean).join(" · ");
+
+  return (
+    <div ref={root} className={`landing theme-${pg.theme} font-${pg.font} ${preview ? "is-preview" : ""}`} style={style}>
+      <header className="topnav">
+        <a className="topnav-brand" href={preview ? undefined : `#/e/${ev.id}`} onClick={preview ? (e) => e.preventDefault() : undefined}>
+          {safe(pg.logoUrl) && <img src={pg.logoUrl} alt="" referrerPolicy="no-referrer" />}<span>{ev.orgName}</span>
+        </a>
+        <button className="icon-btn topnav-toggle" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
+        <nav className={open ? "open" : ""}>
+          <a href="#top" onClick={(e) => jump(e, "top")}>Home</a>
+          {blocks.filter((b) => b.menuLabel).map((b) => <a key={b.id} href={`#${b.id}`} onClick={(e) => jump(e, `b-${b.id}`)}>{b.menuLabel}</a>)}
+          {pg.menu.map((m) => <a key={m.id} href={safe(m.url) || undefined} target="_blank" rel="noopener noreferrer">{m.label}</a>)}
+        </nav>
+        <div className="topnav-user">{right}</div>
+      </header>
+
+      <div className="landing-main" id={`${pre}top`}>
+        {safe(pg.heroUrl) && pg.heroOverlay ? (
+          <div className="hero" style={{ backgroundImage: `url("${pg.heroUrl}")`, minHeight: heroH }}>
+            <div className="hero-text"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+          </div>
+        ) : (
+          <>
+            {safe(pg.heroUrl) && <img className="cover hero-img" style={{ maxHeight: heroH }} src={pg.heroUrl} alt="" referrerPolicy="no-referrer" />}
+            <h1>{title}</h1>
+            {sub && <p className="muted">{sub}</p>}
+          </>
+        )}
+        <Rich text={pg.intro || ev.description} />
+        {blocks.map((b) => <div key={b.id} className="land-block"><Block b={b} ev={ev} id={`${pre}b-${b.id}`} /></div>)}
+      </div>
+
+      {(pg.footer.text || pg.footer.links.length > 0) && (
+        <footer className="land-footer">
+          {pg.footer.text && <p className="muted small">{pg.footer.text}</p>}
+          {pg.footer.links.length > 0 && <p className="small">{pg.footer.links.map((l) => <a key={l.label + l.url} href={safe(l.url) || undefined} target="_blank" rel="noopener noreferrer">{l.label}</a>)}</p>}
+        </footer>
+      )}
+    </div>
+  );
+}
