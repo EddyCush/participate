@@ -32,7 +32,7 @@ function NavItem({ to, icon, children, hash, match }) {
 }
 
 function Sidebar({ hash, open, onClose }) {
-  const { user, can, isPlatform, orgs, activeOrg, chooseOrg, logout, events, activeEvent, chooseEvent } = useAuth();
+  const { user, can, isPlatform, orgs, activeOrg, chooseOrg, logout } = useAuth();
   const staff = isPlatform || can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
   const people = isPlatform || can("users.manage");
   const [orgOpen, setOrgOpen] = useState(true);
@@ -71,15 +71,6 @@ function Sidebar({ hash, open, onClose }) {
               <NavItem to="#/admin/settings" icon="set" hash={hash}>Settings</NavItem>
               <NavItem to="#/admin/users" icon="users" hash={hash}>Accounts</NavItem>
             </div>
-          )}
-          {staff && (!isPlatform || orgs.some((o) => o.id === activeOrg)) && (
-            <label className="event-switch">
-              <span>Active event</span>
-              <select value={activeEvent} onChange={(e) => { chooseEvent(e.target.value); if (e.target.value && !/^#\/(admin\/(webinars|data)|admin\/e\/)/.test(location.hash)) location.hash = "#/admin/webinars"; }}>
-                <option value="">None selected</option>
-                {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
-            </label>
           )}
           {staff ? (
             <>

@@ -90,6 +90,7 @@ function Console({ canCreate, eventId }) {
       <div className="bar">
         <div>
           {!all && <p className="small"><a href="#/admin">← Events</a></p>}
+          {all && <p className="small"><a href="#/admin">← Change event</a></p>}
           <h1>{all ? (events.find((e) => e.id === picked)?.name ? `Webinars · ${events.find((e) => e.id === picked).name}` : "Webinars") : loose ? "Webinars without an event" : event?.name || "Event"}</h1>
           {event && <p className="muted small">{[isPlatform && event.orgName, eventDates(event)].filter(Boolean).join(" · ")}</p>}
         </div>

@@ -82,6 +82,7 @@ export default function DataHub({ webinarId }) {
     <section>
       <div className="bar">
         <div>
+          <p className="small"><a href="#/admin">← Change event</a></p>
           <h1>Data Hub{ev ? ` · ${ev.name}` : ""}</h1>
           <p className="muted small">{inOrg ? (ev ? `Registration data for ${ev.name}${isPlatform && orgName ? ` (${orgName})` : ""}.` : "Create an event and the registration data for its shows will appear here.") : "Choose an organisation in the menu on the left to see its data."}</p>
         </div>
