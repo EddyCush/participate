@@ -238,6 +238,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     blocks = blocks.map(fix);
     return {
       headline: p.headline || "", intro: p.intro || "", heroUrl: p.heroUrl || "", heroHeight: p.heroHeight || "medium", heroOverlay: !!p.heroOverlay,
+      heroFit: p.heroFit === "contain" ? "contain" : "cover", heroZoom: p.heroZoom || 100, heroX: p.heroX ?? 50, heroY: p.heroY ?? 50, heroBrightness: p.heroBrightness || 100, heroBg: p.heroBg || "",
       accent: p.accent || "", theme: p.theme || "dark", font: p.font || "sans", bgUrl: p.bgUrl || "", logoUrl: p.logoUrl || "",
       blocks, menu: p.menu || [], footer: p.footer || { text: "", links: [] },
     };
@@ -300,6 +301,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     const page = {
       headline: clip(pg.headline, 120), intro: clip(pg.intro, 2000), heroUrl: link(pg.heroUrl, "Banner image"),
       heroHeight: pick(pg.heroHeight, ["small", "medium", "large"], "medium"), heroOverlay: !!pg.heroOverlay,
+      heroFit: pick(pg.heroFit, ["cover", "contain"], "cover"), heroZoom: Math.min(300, Math.max(100, Math.round(Number(pg.heroZoom) || 100))),
+      heroX: Math.min(100, Math.max(0, Math.round(Number(pg.heroX ?? 50)))), heroY: Math.min(100, Math.max(0, Math.round(Number(pg.heroY ?? 50)))),
+      heroBrightness: Math.min(160, Math.max(40, Math.round(Number(pg.heroBrightness) || 100))), heroBg: /^#[0-9a-f]{6}$/i.test(String(pg.heroBg || "")) ? String(pg.heroBg).toLowerCase() : "",
       accent: accent.toLowerCase(), theme: pick(pg.theme, ["dark", "light"], "dark"), font: pick(pg.font, ["sans", "serif"], "sans"),
       bgUrl: link(pg.bgUrl, "Background image"), logoUrl: link(pg.logoUrl, "Logo"),
       blocks: arr(pg.blocks, 40, "Blocks").map((x) => block(x)),

@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
 import ImageInput from "./ImageInput.jsx";
+import HeroControls from "./HeroControls.jsx";
 import BlockStyle from "./BlockStyle.jsx";
 import { uid, move, totalBlocks, usePageSync } from "./pageOps.js";
 
@@ -201,9 +202,7 @@ export default function PageEditor() {
             <legend>Top of the page</legend>
             <Field label="Headline"><input value={pg.headline} onChange={set("headline")} maxLength={120} placeholder={ev.name} /></Field>
             <Field label="Introduction" hint="Blank line = new paragraph. Use - for bullets, **bold**, *italic*, [text](https://link)."><textarea rows={4} value={pg.intro} onChange={set("intro")} maxLength={2000} /></Field>
-            <Field label="Banner image"><ImageInput value={pg.heroUrl} onChange={(v) => edit({ heroUrl: v })} /></Field>
-            <Field label="Banner height"><Sel value={pg.heroHeight} onChange={(v) => edit({ heroHeight: v })} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]} /></Field>
-            <label className="check"><input type="checkbox" checked={pg.heroOverlay} onChange={(e) => edit({ heroOverlay: e.target.checked })} /> Show the headline on top of the banner image</label>
+            <HeroControls pg={pg} edit={edit} />
           </fieldset>
 
           <fieldset>

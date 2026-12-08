@@ -4,6 +4,7 @@ import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
 import PageView from "./PageView.jsx";
 import BlockStyle from "./BlockStyle.jsx";
+import HeroControls from "./HeroControls.jsx";
 import { moveItem, removeById, updateBlock, getBlock, totalBlocks, usePageSync } from "./pageOps.js";
 
 /** Live preview in its own tab. Drag and remove here, and the editor tab follows (and the other way round). */
@@ -42,6 +43,7 @@ export default function PagePreview({ id }) {
     setSaved(false);
     setPg({ ...cur, blocks });
   }, []);
+  const editPage = useCallback((patch) => { changed.current = true; setSaved(false); setPg({ ...pgRef.current, ...patch }); }, []);
   const undo = () => { const last = history[history.length - 1]; if (!last) return; setHistory(history.slice(0, -1)); changed.current = true; setSaved(false); setPg({ ...pg, blocks: last }); };
 
   async function save() {
@@ -79,11 +81,17 @@ export default function PagePreview({ id }) {
         </span>
       </div>
       <div className={`preview-frame ${phone ? "phone" : ""}`}>
-        <PageView ev={ev} page={pg} preview selectedId={selected?.id} onSelect={setSelectedId}
+        <PageView ev={ev} page={pg} preview selectedId={selectedId === "hero" ? "hero" : selected?.id} onSelect={setSelectedId} onHeroEdit={editPage} onHeroEdit={editPage}
           onMove={(src, dest) => apply(moveItem(pg.blocks, src, dest))}
           onRemove={(id) => { if (id === selectedId) setSelectedId(null); apply(removeById(pg.blocks, id)); }}
           right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} />
       </div>
+      {selectedId === "hero" && (
+        <div className="inspector hero-inspector">
+          <div className="blk-head"><b>Banner image: crop and adjust</b><button type="button" className="btn small ghost" onClick={() => setSelectedId(null)}>Done</button></div>
+          <HeroControls pg={pg} edit={editPage} />
+        </div>
+      )}
       {selected && (
         <div className="inspector">
           <div className="blk-head"><b>{selected.type === "row" ? "Row" : selected.label || selected.title || selected.text || selected.type}: size and spacing</b><button type="button" className="btn small ghost" onClick={() => setSelectedId(null)}>Done</button></div>

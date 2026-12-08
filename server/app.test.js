@@ -696,3 +696,15 @@ test("image uploads: only images, signed-in staff, served back and usable on the
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.page.heroUrl, url);
 });
+
+test("banner image crop and adjust settings are saved and clamped", async () => {
+  const host = await makeUser("host", "Crop");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Crop" } })).json;
+  const r = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { heroUrl: "https://example.com/a.png", heroFit: "contain", heroZoom: 999, heroX: 20, heroY: -5, heroBrightness: 120, heroBg: "#FFFFFF" } } })).json.page;
+  assert.equal(r.heroFit, "contain");
+  assert.equal(r.heroZoom, 300);
+  assert.equal(r.heroX, 20);
+  assert.equal(r.heroY, 0);
+  assert.equal(r.heroBrightness, 120);
+  assert.equal(r.heroBg, "#ffffff");
+});
