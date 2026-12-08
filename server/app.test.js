@@ -626,3 +626,10 @@ test("block size, spacing and inline rows are validated and saved", async () => 
   assert.equal(row.children[0].style.width, 25);
   assert.deepEqual(row.children[1].style, {});
 });
+
+test("a row is allowed anywhere at the top level, not only first", async () => {
+  const ev = (await oa.call("/api/admin/events", { method: "POST", body: { name: "Row position event" } })).json;
+  const row = { type: "row", children: [{ type: "button", label: "A", url: "https://example.com" }] };
+  const ok = await oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { blocks: [{ type: "heading", text: "Top" }, row, { type: "text", body: "x" }, row] } } });
+  assert.equal(ok.status, 200, ok.text);
+});

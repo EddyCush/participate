@@ -263,7 +263,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       heroHeight: pick(pg.heroHeight, ["small", "medium", "large"], "medium"), heroOverlay: !!pg.heroOverlay,
       accent: accent.toLowerCase(), theme: pick(pg.theme, ["dark", "light"], "dark"), font: pick(pg.font, ["sans", "serif"], "sans"),
       bgUrl: link(pg.bgUrl, "Background image"), logoUrl: link(pg.logoUrl, "Logo"),
-      blocks: arr(pg.blocks, 40, "Blocks").map(block),
+      blocks: arr(pg.blocks, 40, "Blocks").map((x) => block(x)),
       menu: arr(pg.menu, 6, "Menu links").map((x) => ({ id: rid(x?.id), label: need(clip(x?.label, 30), "Every menu link needs a label"), url: need(link(x?.url, "Menu link"), "Every menu link needs an address") })),
       footer: { text: clip(pg.footer?.text, 300), links: arr(pg.footer?.links, 4, "Footer links").map((x) => ({ label: need(clip(x?.label, 30), "Every footer link needs a label"), url: need(link(x?.url, "Footer link"), "Every footer link needs an address") })) },
     };
