@@ -39,7 +39,8 @@ export default function DataHub({ webinarId }) {
     const seen = new Map();
     for (const w of data.webinars) {
       if (show && w.id !== show) continue;
-      for (const f of w.regFields) if (!seen.has(f.label.toLowerCase())) seen.set(f.label.toLowerCase(), f.label);
+      // The registration email is already a built-in column, so a question that repeats it is left out.
+      for (const f of w.regFields) if (!/^e-?mail( address)?$/i.test(f.label.trim()) && !seen.has(f.label.toLowerCase())) seen.set(f.label.toLowerCase(), f.label);
     }
     return [...seen.values()];
   }, [data, show]);
