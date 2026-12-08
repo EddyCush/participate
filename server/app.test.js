@@ -650,3 +650,17 @@ test("event questions and forms drive a webinar's registration", async () => {
   assert.equal((await reg({ [qs[1].id]: "Huge" })).status, 400);
   assert.equal((await reg({ [qs[0].id]: "Dev", [qs[1].id]: "Large" })).status, 200);
 });
+
+test("standard system questions can be put on a form", async () => {
+  const host = await makeUser("host", "Sy");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Std" } })).json;
+  assert.ok(ev.systemQuestions.some((q) => q.label === "Post Code"));
+  const forms = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { forms: [{ name: "F", questionIds: ["sys-job", "sys-company", "sys-firstname", "sys-bogus"], required: ["sys-job"] }] } })).json.forms;
+  assert.deepEqual(forms[0].questionIds, ["sys-job", "sys-company", "sys-firstname"]);
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "S", startsAt: "2030-01-01T10:00:00Z", eventId: ev.id, formId: forms[0].id } })).json;
+  const f = (await host.c.call(`/api/webinars/${w.id}`)).json.regFields;
+  assert.deepEqual(f.map((x) => x.label), ["Job", "Company"]);
+  const reg = (a) => newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { firstName: "A", lastName: "B", email: "s@x.com", answers: a } });
+  assert.equal((await reg({})).status, 400);
+  assert.equal((await reg({ "sys-job": "Dev" })).status, 200);
+});

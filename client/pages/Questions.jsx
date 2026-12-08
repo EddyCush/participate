@@ -36,7 +36,11 @@ export default function Questions() {
   return (
     <section>
       <div className="bar"><h1>Questions</h1></div>
-      <p className="hint">Questions for <strong>{ev.name}</strong>. Name and email are always collected. Build forms from these questions on the <a href="#/admin/forms">Forms</a> page.</p>
+      <p className="hint">Questions for <strong>{ev.name}</strong>. Build forms from these questions on the <a href="#/admin/forms">Forms</a> page.</p>
+      <h2 className="section">Standard questions</h2>
+      <p className="hint">Every event has these. Pick them on a form. They can't be edited.</p>
+      <p className="muted">{(ev.systemQuestions || []).map((x) => x.label + (x.core ? " (always asked)" : "")).join(" · ")}</p>
+      <h2 className="section">Your own questions</h2>
       <form onSubmit={save} className="form wide">
         {list.length === 0 && <p className="muted">No questions yet.</p>}
         {list.map((q, i) => (

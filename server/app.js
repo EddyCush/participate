@@ -158,12 +158,21 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const isTeamReg = (r, w, te = teamEmails(w.orgId)) => te.has(r.email) || (r.userId && db.users.some((u) => u.id === r.userId && u.role !== "attendee"));
   const orgRegs = (w) => { const te = teamEmails(w.orgId); return db.registrations.filter((r) => r.webinarId === w.id && !isTeamReg(r, w, te)); };
   const regCount = (w) => orgRegs(w).length;
+  /** Standard questions every event has. First name, last name and email are always collected, so they're core. */
+  const SYSTEM_QUESTIONS = [["firstname", "First Name", 1], ["lastname", "Last Name", 1], ["job", "Job"], ["company", "Company"], ["country", "Country"], ["email", "Email Address", 1], ["county", "County"], ["state", "State"], ["postcode", "Post Code"], ["address1", "Address 1"], ["address2", "Address 2"], ["address3", "Address 3"], ["website", "Website"], ["city", "City"], ["title", "Title"], ["phone1", "Phone 1"], ["phone2", "Phone 2"]]
+    .map(([k, label, core]) => ({ id: `sys-${k}`, label, type: "text", options: [], required: false, system: true, core: !!core }));
+  const sysById = (id) => SYSTEM_QUESTIONS.find((q) => q.id === id);
   /** The registration questions a webinar asks: from its chosen form (built under Connecting), else its own custom list. */
   const fieldsOf = (w) => {
     const ev = w.eventId ? eventOf(w.eventId) : null;
     const form = w.formId && ev ? (ev.forms || []).find((f) => f.id === w.formId) : null;
     if (!form) return (w.regFields || []).map((f) => ({ ...f, type: "text", options: [] }));
-    return form.questionIds.map((id) => (ev.questions || []).find((q) => q.id === id)).filter(Boolean).map((q) => ({ id: q.id, label: q.label, required: !!q.required, type: q.type, options: q.options || [] }));
+    return form.questionIds.map((id) => {
+      const sq = sysById(id);
+      if (sq) return sq.core ? null : { id: sq.id, label: sq.label, required: (form.required || []).includes(id), type: "text", options: [], system: true };
+      const q = (ev.questions || []).find((x) => x.id === id);
+      return q ? { id: q.id, label: q.label, required: !!q.required, type: q.type, options: q.options || [] } : null;
+    }).filter(Boolean);
   };
   const answerFor = (f, raw) => {
     const v = clip(raw, 300);
@@ -203,7 +212,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const publicEvent = (e) => ({
     id: e.id, orgId: e.orgId, orgName: orgOf(e.orgId)?.name || "", orgSlug: orgOf(e.orgId)?.slug || "",
     name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
-    page: publicPage(e), questions: e.questions || [], forms: e.forms || [],
+    page: publicPage(e), questions: e.questions || [], forms: e.forms || [], systemQuestions: SYSTEM_QUESTIONS,
   });
   /** The editable landing page for an event, with defaults filled in. Pages saved as plain sections become blocks. */
   const publicPage = (e) => {
@@ -313,11 +322,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (type === "choice" && options.length < 2) throw new HttpError(400, `"${label}" needs at least two options`);
         return { id, label, type, options, required: !!q?.required };
       });
-      for (const f of ev.forms || []) f.questionIds = f.questionIds.filter((id) => seen.has(id));
+      for (const f of ev.forms || []) f.questionIds = f.questionIds.filter((id) => seen.has(id) || id.startsWith("sys-"));
     }
     if (b.forms !== undefined) {
       if (!Array.isArray(b.forms) || b.forms.length > 20) throw new HttpError(400, "An event can have up to 20 forms");
-      const known = new Set((ev.questions || []).map((q) => q.id));
+      const known = new Set([...(ev.questions || []).map((q) => q.id), ...SYSTEM_QUESTIONS.map((q) => q.id)]);
       const seen = new Set();
       ev.forms = b.forms.map((f) => {
         const name = clip(f?.name, 80);
@@ -325,8 +334,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         let id = /^[\w-]{1,24}$/.test(String(f?.id || "")) ? String(f.id) : randomBytes(4).toString("hex");
         while (seen.has(id)) id = randomBytes(4).toString("hex");
         seen.add(id);
-        const questionIds = (Array.isArray(f.questionIds) ? f.questionIds : []).map(String).filter((q) => known.has(q)).slice(0, 12);
-        return { id, name, description: clip(f?.description, 300), questionIds };
+        const questionIds = (Array.isArray(f.questionIds) ? f.questionIds : []).map(String).filter((q) => known.has(q)).slice(0, 30);
+        const required = (Array.isArray(f.required) ? f.required : []).map(String).filter((q) => q.startsWith("sys-") && questionIds.includes(q));
+        return { id, name, description: clip(f?.description, 300), questionIds, required };
       });
       for (const w of db.webinars) if (w.eventId === ev.id && w.formId && !seen.has(w.formId)) w.formId = "";
     }

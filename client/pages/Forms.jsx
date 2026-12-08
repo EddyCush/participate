@@ -20,6 +20,7 @@ export default function Forms() {
   if (!ev) return <section><h1>Forms</h1><p className="notice">Choose an event on the <a href="#/admin">Events</a> page first.</p></section>;
 
   const questions = ev.questions || [];
+  const sys = (ev.systemQuestions || []).filter((q) => !q.core);
   const edit = (i, patch) => { setSaved(false); setList(list.map((f, j) => (j === i ? { ...f, ...patch } : f))); };
   const toggle = (i, id) => { const ids = list[i].questionIds; edit(i, { questionIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] }); };
   async function save(e) {
@@ -36,7 +37,6 @@ export default function Forms() {
     <section>
       <div className="bar"><h1>Forms</h1></div>
       <p className="hint">Registration forms for <strong>{ev.name}</strong>. Choose a form on each webinar when you create or customise it.</p>
-      {questions.length === 0 && <p className="notice">Add some questions on the <a href="#/admin/questions">Questions</a> page first.</p>}
       <form onSubmit={save} className="form wide">
         {list.length === 0 && <p className="muted">No forms yet.</p>}
         {list.map((f, i) => (
@@ -46,7 +46,15 @@ export default function Forms() {
               <button type="button" className="btn small ghost" onClick={() => { setSaved(false); setList(list.filter((_, j) => j !== i)); }}>Remove</button>
             </div>
             <label>Description (optional)<input value={f.description || ""} maxLength={300} onChange={(e) => edit(i, { description: e.target.value })} /></label>
-            <p className="hint">Questions on this form (up to 12):</p>
+            <p className="hint">Questions on this form (up to 30):</p>
+            <p className="hint">Standard questions (name and email are always asked):</p>
+            {sys.map((q) => (
+              <div className="regq-row" key={q.id}>
+                <label className="check"><input type="checkbox" checked={f.questionIds.includes(q.id)} onChange={() => toggle(i, q.id)} /> {q.label}</label>
+                {f.questionIds.includes(q.id) && <label className="check muted"><input type="checkbox" checked={(f.required || []).includes(q.id)} onChange={() => { const r = f.required || []; edit(i, { required: r.includes(q.id) ? r.filter((x) => x !== q.id) : [...r, q.id] }); }} /> Required</label>}
+              </div>
+            ))}
+            {questions.length > 0 && <p className="hint">Your own questions:</p>}
             {questions.map((q) => (
               <label className="check" key={q.id}><input type="checkbox" checked={f.questionIds.includes(q.id)} onChange={() => toggle(i, q.id)} /> {q.label}{q.required ? " *" : ""}</label>
             ))}
