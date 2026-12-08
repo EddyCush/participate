@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: webinar-system
+    name: participate
     runtime: docker
     plan: starter          # persistent disks need a paid plan
     healthCheckPath: /
@@ -9,7 +9,7 @@ services:
         sync: false        # first-setup / recovery secret; keep it private
       - key: DATA_FILE
         value: /data/db.json
-      - key: PUBLIC_URL      # e.g. https://webinar-system.onrender.com (used in email links)
+      - key: PUBLIC_URL      # e.g. https://participate.onrender.com (used in email links)
         sync: false
       # Optional: email (Resend)
       - key: RESEND_API_KEY

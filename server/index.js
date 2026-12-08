@@ -28,7 +28,7 @@ const server = createApp({ store, adminToken, staticDir: join(root, "dist"), mai
 if (mailer) setInterval(() => server.sendDueReminders(), 60_000).unref();
 
 server.listen(port, () => {
-  console.log(`Webinar system running at http://localhost:${port}  (host console: /#/admin)`);
+  console.log(`Participate running at http://localhost:${port}  (host console: /#/admin)`);
   console.log(`Email: ${mailer ? "on" : "off"} · Browser streaming: ${livekit ? "on" : "off"}`);
 });
 

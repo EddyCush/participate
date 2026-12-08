@@ -2,7 +2,7 @@
   "name": "participate",
   "version": "1.0.0",
   "private": true,
-  "description": "A basic webinar system: Node server + React client",
+  "description": "Participate: webinars, events and registrations (Node server + React client)",
   "type": "module",
   "scripts": {
     "build": "node build.js",
