@@ -346,3 +346,10 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .row-cell > section > h2.section:first-child { margin-top: 0; }
 .row-cell .land-fig.half { max-width: 100%; }
 @media (max-width: 760px) { .land-row { grid-template-columns: 1fr !important; } }
+
+/* Remove buttons in the live preview */
+.remove-btn { position: absolute; left: 36px; top: -2px; z-index: 5; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-solid); color: #ff7a8c; font-size: 1rem; cursor: pointer; opacity: 0; transition: opacity .1s; display: grid; place-items: center; padding: 0; }
+.land-block.draggable:hover > .remove-btn, .remove-btn:focus-visible, .row-cell:hover > .cell-remove { opacity: 1; }
+@media (hover: none) { .remove-btn { opacity: .85; } }
+.row-cell { position: relative; }
+.cell-remove { left: auto; right: 0; top: 0; }

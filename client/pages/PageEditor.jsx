@@ -122,9 +122,11 @@ export default function PageEditor() {
   const [view, setView] = useState("edit"); // small screens: edit | preview
   const [phone, setPhone] = useState(false);
   const [newType, setNewType] = useState("text");
+  const [history, setHistory] = useState([]);
 
   useEffect(() => {
     setSaved(false);
+    setHistory([]);
     if (!ev) return setPg(null);
     setPg({ ...ev.page, blocks: ev.page.blocks.map((b) => ({ ...b })) });
     api(`/api/events/${ev.id}`).then((d) => setWebinars(d.webinars)).catch(() => {});
@@ -136,7 +138,16 @@ export default function PageEditor() {
   if (!ev) return <section><h1>Public Page</h1><p className="notice">Choose an event first. <a href="#/admin">Go to Events</a></p></section>;
   if (!pg) return <p className="muted">Loading…</p>;
 
-  const edit = (patch) => { setSaved(false); setPg((p) => ({ ...p, ...patch })); };
+  const total = (list) => list.reduce((n, b) => n + 1 + (b.children ? b.children.length : 0), 0);
+  // Removing anything keeps a copy so it can be undone.
+  const edit = (patch) => {
+    setSaved(false);
+    if (patch.blocks && total(patch.blocks) < total(pg.blocks)) setHistory((h) => [...h.slice(-19), pg.blocks]);
+    setPg((p) => ({ ...p, ...patch }));
+  };
+  const undo = () => { const last = history[history.length - 1]; if (!last) return; setHistory(history.slice(0, -1)); setSaved(false); setPg((p) => ({ ...p, blocks: last })); };
+  const removeAt = (i) => setBlocks(pg.blocks.filter((_, j) => j !== i));
+  const removeChild = (i, ci) => setBlocks(pg.blocks.map((b, j) => (j === i ? { ...b, children: b.children.filter((_, k) => k !== ci) } : b)));
   const set = (k) => (e) => edit({ [k]: e.target.value });
   const setBlocks = (blocks) => edit({ blocks });
   const patchBlock = (i, patch) => setBlocks(pg.blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)));
@@ -253,11 +264,12 @@ export default function PageEditor() {
 
         <aside className="preview-pane">
           <div className="preview-bar">
-            <span>Live preview · drag <b>⠿</b> to move blocks</span>
+            <span>Live preview · drag <b>⠿</b> to move, <b>✕</b> to remove</span>
             <span className="btns">
+              {history.length > 0 && <button type="button" className="btn small ghost" onClick={undo}>Undo</button>}
               <button type="button" className="btn small" disabled={busy} onClick={save}>{busy ? "Saving…" : saved ? "Saved ✓" : "Save"}</button><button type="button" className={`btn small ${phone ? "ghost" : ""}`} onClick={() => setPhone(false)}>Desktop</button><button type="button" className={`btn small ${phone ? "" : "ghost"}`} onClick={() => setPhone(true)}>Phone</button></span>
           </div>
-          <div className="preview-scroll"><div className={`preview-frame ${phone ? "phone" : ""}`}><PageView ev={previewEv} page={pg} preview onReorder={reorder} right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} /></div></div>
+          <div className="preview-scroll"><div className={`preview-frame ${phone ? "phone" : ""}`}><PageView ev={previewEv} page={pg} preview onReorder={reorder} onRemove={removeAt} onRemoveChild={removeChild} right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} /></div></div>
         </aside>
       </div>
     </section>

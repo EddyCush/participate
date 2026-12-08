@@ -43,7 +43,7 @@ function Countdown({ label, target }) {
   );
 }
 
-function Block({ b, ev, id }) {
+function Block({ b, ev, id, onRemoveChild }) {
   const T = ({ children }) => (children ? <h2 className="section">{children}</h2> : null);
   switch (b.type) {
     case "heading": { const H = b.size || "h2"; return <H className={`land-h ${b.size} ${b.align === "center" ? "center" : ""}`} id={id}>{b.text}</H>; }
@@ -79,7 +79,7 @@ function Block({ b, ev, id }) {
       const gap = { small: 10, medium: 20, large: 36 }[b.gap || "medium"];
       return (
         <div id={id} className="land-row" style={{ gridTemplateColumns: cols, gap, alignItems: b.valign === "center" ? "center" : "start" }}>
-          {b.children.filter((c) => !c.hidden).map((c) => <div key={c.id} className="row-cell"><Block b={c} ev={ev} id={`${id}-${c.id}`} /></div>)}
+          {b.children.map((c, ci) => (c.hidden ? null : <div key={c.id} className="row-cell">{onRemoveChild && <button type="button" className="remove-btn cell-remove" aria-label="Remove this element" title="Remove" onClick={() => onRemoveChild(ci)}>✕</button>}<Block b={c} ev={ev} id={`${id}-${c.id}`} /></div>))}
         </div>
       );
     }
@@ -88,7 +88,7 @@ function Block({ b, ev, id }) {
 }
 
 /** The landing page itself. Used for the real page and for the live preview in the editor. */
-export default function PageView({ ev, page: pg, right, preview = false, onReorder }) {
+export default function PageView({ ev, page: pg, right, preview = false, onReorder, onRemove, onRemoveChild }) {
   const root = useRef(null);
   const [open, setOpen] = useState(false);
   const pre = preview ? "pv-" : "";
@@ -163,7 +163,8 @@ export default function PageView({ ev, page: pg, right, preview = false, onReord
         {entries.map(({ b, i }) => (
           <div key={b.id} data-bi={i} className={`land-block ${onReorder ? "draggable" : ""} ${drag?.from === i ? "dragging" : ""} ${drag && drag.over === i && drag.over !== drag.from ? "drop-before" : ""}`}>
             {onReorder && <button type="button" className="drag-handle" aria-label="Drag to move this block" title="Drag to move" onPointerDown={(e) => startDrag(e, i)}>⠿</button>}
-            <Block b={b} ev={ev} id={`${pre}b-${b.id}`} />
+            {onRemove && <button type="button" className="remove-btn" aria-label="Remove this block" title="Remove" onClick={() => onRemove(i)}>✕</button>}
+            <Block b={b} ev={ev} id={`${pre}b-${b.id}`} onRemoveChild={onRemoveChild ? (ci) => onRemoveChild(i, ci) : undefined} />
           </div>
         ))}
         {drag && drag.over === null && <div className="drop-end" />}
