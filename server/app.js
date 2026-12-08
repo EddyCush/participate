@@ -153,7 +153,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const scopeAdminRole = (scope) => (scope.orgId ? "admin" : "platform_admin");
   const activeAdmins = (scope) => db.users.filter((u) => inScope(u, scope) && u.role === scopeAdminRole(scope) && !u.disabled);
 
-  const regCount = (w) => db.registrations.filter((r) => r.webinarId === w.id).length;
+  // Team accounts (added under Accounts with a team role) are not registrants; registrants are people who signed up to a show.
+  const teamEmails = (orgId) => new Set(db.users.filter((u) => u.orgId === orgId && u.role !== "attendee" && !isPlatformRole(u.role)).map((u) => u.email));
+  const isTeamReg = (r, w, te = teamEmails(w.orgId)) => te.has(r.email) || (r.userId && db.users.some((u) => u.id === r.userId && u.role !== "attendee"));
+  const orgRegs = (w) => { const te = teamEmails(w.orgId); return db.registrations.filter((r) => r.webinarId === w.id && !isTeamReg(r, w, te)); };
+  const regCount = (w) => orgRegs(w).length;
   const publicWebinar = (w) => ({
     id: w.id,
     orgId: w.orgId,
@@ -793,6 +797,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         person = checkPerson(b);
         email = checkEmail(b.email);
       }
+      if (req.user && (isPlatformRole(req.user.role) || (req.user.orgId === w.orgId && req.user.role !== "attendee"))) return send(res, 200, { token: "", staff: true, name: req.user.name }); // team accounts don't register
       let reg = db.registrations.find((r) => r.webinarId === w.id && r.email === email);
       if (!reg) {
         if (w.registrationOpen === false) throw new HttpError(400, "Registration for this webinar is closed");
@@ -981,7 +986,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const evq = url.searchParams.get("event");
         const ws = db.webinars.filter((w) => (!orgId || w.orgId === orgId) && (!evq || w.eventId === evq) && canSee(req.user, w) && has(req.user, "registrants.view", w.orgId));
         const byId = new Map(ws.map((w) => [w.id, w]));
-        const rows = db.registrations.filter((r) => byId.has(r.webinarId)).map((r) => {
+        const tes = new Map(); const rows = db.registrations.filter((r) => { const w = byId.get(r.webinarId); if (!w) return false; if (!tes.has(w.orgId)) tes.set(w.orgId, teamEmails(w.orgId)); return !isTeamReg(r, w, tes.get(w.orgId)); }).map((r) => {
           const w = byId.get(r.webinarId);
           return { id: r.id, canEdit: canManage(req.user, w), name: r.name, firstName: r.firstName ?? splitName(r.name).firstName, lastName: r.lastName ?? splitName(r.name).lastName, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
         }).sort((a, b) => new Date(b.at) - new Date(a.at));
@@ -1087,7 +1092,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (!canSee(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");
         need(req.user, "registrants.view", w.orgId);
         const fields = w.regFields || [];
-        const rows = db.registrations.filter((r) => r.webinarId === w.id).map(({ name, firstName, lastName, email, at, answers }) => ({ name, firstName: firstName ?? splitName(name).firstName, lastName: lastName ?? splitName(name).lastName, email, at, answers: answers || {} }));
+        const rows = orgRegs(w).map(({ name, firstName, lastName, email, at, answers }) => ({ name, firstName: firstName ?? splitName(name).firstName, lastName: lastName ?? splitName(name).lastName, email, at, answers: answers || {} }));
         if (!p[2]) return send(res, 200, rows);
         // Prefix cells starting with = + - @ to avoid spreadsheet formula injection.
         const cell = (v) => {

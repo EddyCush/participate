@@ -26,7 +26,7 @@ export default function Detail({ id }) {
     setError("");
     try {
       const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user ? { answers } : { firstName, lastName, email, answers } });
-      storage.set(`attendee:${id}`, r.token);
+      if (r.token) storage.set(`attendee:${id}`, r.token);
       setRegistered(true);
     } catch (err) {
       setError(err.message);

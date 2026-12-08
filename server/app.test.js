@@ -633,3 +633,17 @@ test("a row is allowed anywhere at the top level, not only first", async () => {
   const ok = await oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { blocks: [{ type: "heading", text: "Top" }, row, { type: "text", body: "x" }, row] } } });
   assert.equal(ok.status, 200, ok.text);
 });
+
+test("team accounts are not registrants in the data hub", async () => {
+  const host = await makeUser("host", "Tina");
+  const mod = await makeUser("moderator", "Team");
+  const att = await makeUser("attendee", "Real");
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "Sep", startsAt: "2030-01-01T10:00:00Z" } })).json;
+  const r1 = await mod.c.call(`/api/webinars/${w.id}/register`, { method: "POST", body: {} });
+  assert.equal(r1.json.staff, true);
+  await att.c.call(`/api/webinars/${w.id}/register`, { method: "POST", body: {} });
+  const hub = (await host.c.call("/api/admin/registrations")).json;
+  const mine = hub.rows.filter((x) => x.webinarId === w.id);
+  assert.equal(mine.length, 1);
+  assert.notEqual(mine[0].email, mod.email);
+});
