@@ -10,6 +10,7 @@ const PATHS = {
   out: "M9 4H5v16h4M16 8l4 4-4 4M20 12H9",
   in: "M15 4h4v16h-4M8 8l-4 4 4 4M4 12h11",
   data: "M4 19V9M10 19V5M16 19v-7M22 19H2",
+  globe: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z",
   set: "M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4",
 };
 export const Icon = ({ name, size = 18 }) => (
