@@ -32,7 +32,8 @@ function NavItem({ to, icon, children, hash, match }) {
 }
 
 function Sidebar({ hash, open, onClose }) {
-  const { user, can, isPlatform, orgs, activeOrg, chooseOrg, logout } = useAuth();
+  const { user, can, isPlatform, orgs, activeOrg, chooseOrg, logout, events, activeEvent } = useAuth();
+  const activeEventObj = events.find((e) => e.id === activeEvent);
   const staff = isPlatform || can("webinars.create") || can("webinars.manage_own") || can("webinars.manage_all");
   const people = isPlatform || can("users.manage");
   const [orgOpen, setOrgOpen] = useState(true);
@@ -75,17 +76,20 @@ function Sidebar({ hash, open, onClose }) {
           {staff ? (
             <>
               <div className="nav-split">
-                <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin" || p.startsWith("/admin/e/")}>Events</NavItem>
-                <button type="button" className="nav-toggle" aria-label="Show or hide webinars" aria-expanded={evOpen} onClick={() => setEvOpen(!evOpen)}><span className={`chev ${evOpen ? "open" : ""}`} aria-hidden="true">▾</span></button>
+                <NavItem to="#/admin" icon="cal" hash={hash} match={(p) => p === "/admin"}>Events</NavItem>
+                <button type="button" className="nav-toggle" aria-label="Show or hide the selected event" aria-expanded={evOpen} onClick={() => setEvOpen(!evOpen)}><span className={`chev ${evOpen ? "open" : ""}`} aria-hidden="true">▾</span></button>
               </div>
-              {evOpen && (
+              {evOpen && activeEventObj && (
                 <div className="nav-sub">
-                  <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
+                  <NavItem to={`#/admin/e/${activeEventObj.id}`} icon="bld" hash={hash} match={(p) => p === `/admin/e/${activeEventObj.id}`}>{activeEventObj.name}</NavItem>
+                  <div className="nav-sub">
+                    <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
+                    {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
+                  </div>
                 </div>
               )}
             </>
           ) : <NavItem to="#/" icon="cal" hash={hash} match={(p) => p === "/" || p.startsWith("/w/") || p.startsWith("/o/") || p.startsWith("/room/")}>Webinars</NavItem>}
-          {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
         </nav>
         <div className="side-foot">
           {user ? (
