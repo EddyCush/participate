@@ -47,7 +47,7 @@ export default function PageEditor() {
           <h1>Public Page · {ev.name}</h1>
           <p className="muted small">What registrants see when they sign in, with the menu bar across the top.</p>
         </div>
-        <a className="btn ghost" href={`#/e/${ev.id}`}>View page</a>
+        <a className="btn ghost" href={`#/e/${ev.id}`} target="_blank" rel="noopener noreferrer">View page ↗</a>
       </div>
       <form className="form wide" onSubmit={save}>
         <fieldset>
