@@ -545,7 +545,7 @@ test("first and last names are stored separately", async () => {
   assert.equal(row.firstName, "Clinton");
   assert.equal(row.lastName, "Cushion");
   const csv = await oa.call(`/api/admin/webinars/${w.id}/registrants.csv`);
-  assert.match(csv.text, /first_name,last_name/);
+  assert.match(csv.text, /"first_name","last_name"/);
   const u = await oa.call("/api/users", { method: "POST", body: { firstName: "Ann", lastName: "Lee", email: "ann@example.com", password: PW, role: "attendee" } });
   assert.equal(u.status, 201, u.text);
   assert.equal(u.json.lastName, "Lee");
