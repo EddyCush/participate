@@ -398,3 +398,68 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .bar { flex-wrap: wrap; gap: 12px; }
 .btns.nowrap { flex-wrap: nowrap; }
 .btns.nowrap .btn { white-space: nowrap; padding-inline: 14px; font-size: .88rem; }
+
+/* ===== Every screen size: phones, tablets, foldables (including dual-screen devices), desktops ===== */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-x: hidden; }
+body { min-height: 100vh; min-height: 100dvh; overflow-wrap: anywhere; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+img, video, iframe, svg { max-width: 100%; }
+pre, code { white-space: pre-wrap; word-break: break-word; }
+.shell, .landing, .preview-tab { min-height: 100vh; min-height: 100dvh; }
+.sidebar { height: 100vh; height: 100dvh; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.mobilebar, .topnav { padding-top: env(safe-area-inset-top); }
+main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+.land-footer { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+.inspector { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+
+/* Touch devices: comfortable targets and no zoom-on-focus in iOS */
+@media (pointer: coarse) {
+  .btn, button, select, summary, .nav-item, .topnav nav a, .topnav-user a { min-height: 44px; }
+  .btn.small { min-height: 40px; }
+  input, select, textarea { font-size: 16px; min-height: 44px; }
+  input[type=checkbox], input[type=radio] { min-height: 0; }
+}
+
+/* Tablets and small laptops */
+@media (max-width: 1024px) { main { padding-inline: 16px; } .editor-grid { grid-template-columns: 1fr; } }
+
+/* Phones */
+@media (max-width: 600px) {
+  body { font-size: 15px; }
+  h1 { font-size: 1.45rem; }
+  .bar { align-items: flex-start; }
+  .stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  .filters input, .filters select { flex: 1 1 100%; max-width: none; }
+  .style-fields { grid-template-columns: 1fr 1fr; }
+  .landing-main { padding: 18px 14px calc(60px + env(safe-area-inset-bottom)); }
+  .topnav { gap: 8px; padding-inline: 14px; }
+  .hero { padding: 18px; }
+  .cd-cell { min-width: 64px; } .cd-cell b { font-size: 1.4rem; }
+  .form.wide, form.wide { max-width: 100%; }
+  .btns { gap: 8px; }
+}
+@media (max-width: 380px) { .style-fields { grid-template-columns: 1fr; } .topnav-brand span { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+
+/* Phones on their side: keep the video and the chat usable */
+@media (orientation: landscape) and (max-height: 500px) {
+  .room { grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); }
+  .side { height: calc(100dvh - 90px); }
+  .topnav, .mobilebar { position: static; }
+}
+
+/* Dual-screen and foldable devices (Surface Duo and similar), when spanned across the hinge */
+@media (horizontal-viewport-segments: 2) {
+  .room { grid-template-columns: env(viewport-segment-width 0 0) 1fr; column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)); }
+  .side { height: calc(100dvh - 90px); }
+  .editor-grid { grid-template-columns: env(viewport-segment-width 0 0) 1fr; column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)); }
+  .landing-main, main { max-width: none; }
+}
+@media (screen-spanning: single-fold-vertical) {
+  .room { grid-template-columns: env(fold-left) 1fr; column-gap: env(fold-width); }
+}
+@media (vertical-viewport-segments: 2) {
+  .room { grid-template-rows: env(viewport-segment-height 0 0) 1fr; row-gap: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0)); grid-template-columns: 1fr; }
+}
+
+/* Large screens: let wide content breathe */
+@media (min-width: 1600px) { main { max-width: 1320px; } body { font-size: 16px; } }
+@media print { .sidebar, .mobilebar, .topnav, .scrim { display: none !important; } body { background: #fff; color: #000; } }

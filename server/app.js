@@ -15,6 +15,8 @@ const MIME = {
   ".css": "text/css; charset=utf-8",
   ".map": "application/json",
   ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
 };
 
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);

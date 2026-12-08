@@ -16,6 +16,8 @@ const opts = {
 mkdirSync("dist", { recursive: true });
 cpSync("client/index.html", "dist/index.html");
 cpSync("client/styles.css", "dist/styles.css");
+cpSync("client/manifest.webmanifest", "dist/manifest.webmanifest");
+cpSync("client/icon.svg", "dist/icon.svg");
 
 if (process.argv.includes("--watch")) {
   const ctx = await context(opts);
