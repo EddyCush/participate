@@ -179,7 +179,7 @@ export default function PageEditor() {
           <h1>Public Page · {ev.name}</h1>
           <p className="muted small">What registrants see when they sign in. Open the live preview in a new tab to see changes as you make them, and to drag and remove blocks there. Nothing goes live until you save.</p>
         </div>
-        <span className="btns">
+        <span className="btns nowrap">
           <a className="btn ghost" href={`#/preview/${ev.id}`} target="_blank" rel="noopener noreferrer">Live preview ↗</a>
           <a className="btn ghost" href={`#/e/${ev.id}`} target="_blank" rel="noopener noreferrer">View page ↗</a>
         </span>

@@ -393,3 +393,8 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .remove-btn { left: 28px; }
 .row-cell > .drag-handle { left: auto; right: 30px; top: -15px; }
 .row-cell > .remove-btn { left: auto; right: -2px; top: -15px; }
+
+/* Header buttons sit side by side; the bar wraps instead of stacking them */
+.bar { flex-wrap: wrap; gap: 12px; }
+.btns.nowrap { flex-wrap: nowrap; }
+.btns.nowrap .btn { white-space: nowrap; padding-inline: 14px; font-size: .88rem; }
