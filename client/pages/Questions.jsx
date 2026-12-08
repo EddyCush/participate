@@ -13,7 +13,8 @@ export default function Questions() {
   const { user, can, loading, isPlatform, activeEvent, events, reloadEvents } = useAuth();
   const ev = events.find((e) => e.id === activeEvent);
   const [items, setItems] = useState([]);
-  const [open, setOpen] = useState(null);
+  const [draft, setDraft] = useState(null); // the question being edited, in its own page
+  const [orig, setOrig] = useState("");
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("all");
   const [error, setError] = useState("");
@@ -33,22 +34,61 @@ export default function Questions() {
   if (!isPlatform && !can("events.manage")) return <p className="error">You don't have permission to edit questions.</p>;
   if (!ev) return <section><h1>Questions</h1><p className="notice">Choose an event on the <a href="#/admin">Events</a> page first.</p></section>;
 
-  const edit = (key, patch) => { setSaved(false); setItems(items.map((x) => (x.key === key ? { ...x, ...patch } : x))); };
-  const add = () => { const key = `new${++n}`; setItems([{ key, label: "", type: "text", required: false, options: [], optionsText: "", system: false }, ...items]); setOpen(key); setKind("all"); setQ(""); };
-  const shown = items.filter((x) => (kind === "all" || (kind === "system") === x.system) && x.label.toLowerCase().includes(q.trim().toLowerCase()));
   const opts = (x) => (x.type === "choice" ? x.optionsText.split("\n").map((o) => o.trim()).filter(Boolean) : []);
+  const shown = items.filter((x) => (kind === "all" || (kind === "system") === x.system) && x.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const openItem = (x) => { setDraft({ ...x }); setOrig(JSON.stringify(x)); setSaved(false); setError(""); };
+  const add = () => { openItem({ key: `new${++n}`, isNew: true, label: "", type: "text", required: false, options: [], optionsText: "", system: false }); };
+  const dirty = draft && (draft.isNew ? draft.label.trim() !== "" : JSON.stringify(draft) !== orig);
 
-  async function save(e) {
-    e.preventDefault();
+  async function persist(next) {
+    const sysQuestions = {};
+    for (const x of next.filter((i) => i.system)) sysQuestions[x.id] = { label: x.label, type: x.type, required: !!x.required, options: opts(x) };
+    const questions = next.filter((i) => !i.system && i.label.trim()).map((x) => ({ id: x.id, label: x.label, type: x.type, required: !!x.required, options: opts(x) }));
+    await api(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { questions, sysQuestions } });
+    await reloadEvents();
+  }
+  async function saveDraft() {
     setBusy(true); setError("");
     try {
-      const sysQuestions = {};
-      for (const x of items.filter((i) => i.system)) sysQuestions[x.id] = { label: x.label, type: x.type, required: !!x.required, options: opts(x) };
-      const questions = items.filter((i) => !i.system && i.label.trim()).map((x) => ({ id: x.id, label: x.label, type: x.type, required: !!x.required, options: opts(x) }));
-      await api(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { questions, sysQuestions } });
-      await reloadEvents();
-      setSaved(true);
+      if (!draft.label.trim()) throw new Error("The question needs some text");
+      const { isNew, ...clean } = draft;
+      await persist(isNew ? [clean, ...items] : items.map((x) => (x.key === clean.key ? clean : x)));
+      setDraft(null); setSaved(true);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  async function removeDraft() {
+    setBusy(true); setError("");
+    try { await persist(items.filter((x) => x.key !== draft.key)); setDraft(null); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+
+  if (draft) {
+    const core = draft.system && draft.core;
+    const set = (patch) => setDraft({ ...draft, ...patch });
+    return (
+      <section>
+        <div className="bar">
+          <h1>{draft.isNew ? "New question" : draft.label || "Question"}</h1>
+          <div className="btns nowrap">
+            <button type="button" className="btn ghost" onClick={() => setDraft(null)}>← Back</button>
+            <button type="button" className="btn" disabled={!dirty || busy} onClick={saveDraft}>{busy ? "Saving…" : "✓ Save"}</button>
+          </div>
+        </div>
+        <div className="form wide">
+          <label>Question<input value={draft.label} maxLength={120} onChange={(e) => set({ label: e.target.value })} autoFocus={draft.isNew} /></label>
+          {!core && (
+            <>
+              <label>Answer type<select value={draft.type} onChange={(e) => set({ type: e.target.value })}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+              {draft.type === "choice" && <label>Options, one per line<textarea rows={5} value={draft.optionsText} onChange={(e) => set({ optionsText: e.target.value })} /></label>}
+              <label className="check"><input type="checkbox" checked={!!draft.required} onChange={(e) => set({ required: e.target.checked })} /> Required</label>
+            </>
+          )}
+          {core && <p className="hint">This is always asked on every registration, so only its wording can change.</p>}
+          {draft.system && <p className="hint">Standard question: it can be edited but not removed.</p>}
+          {error && <p className="error">{error}</p>}
+          {!draft.system && !draft.isNew && <div className="btns"><button type="button" className="btn small ghost" disabled={busy} onClick={removeDraft}>Remove question</button></div>}
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -62,41 +102,19 @@ export default function Questions() {
         </select>
         <button type="button" className="btn" onClick={add}>+ Add</button>
       </div>
-      <form onSubmit={save}>
-        <div className="q-list">
-          {shown.length === 0 && <p className="muted">No questions match.</p>}
-          {shown.map((x) => {
-            const isOpen = open === x.key;
-            const core = x.system && x.core;
-            return (
-              <div className={`q-row ${isOpen ? "open" : ""}`} key={x.key}>
-                <button type="button" className="q-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : x.key)}>
-                  <span className="q-ico">{x.system ? <Icon name="lock" size={17} /> : <Icon name="ask" size={17} />}</span>
-                  <span className="q-name">{x.label || "New question"}</span>
-                  <span className="q-meta">{core ? "Always asked" : `${typeName(x.type)}${x.required ? " · Required" : ""}`}</span>
-                </button>
-                {isOpen && (
-                  <div className="q-edit">
-                    <label>Question<input value={x.label} maxLength={120} onChange={(e) => edit(x.key, { label: e.target.value })} autoFocus /></label>
-                    {!core && (
-                      <>
-                        <label>Answer type<select value={x.type} onChange={(e) => edit(x.key, { type: e.target.value })}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                        {x.type === "choice" && <label>Options, one per line<textarea rows={4} value={x.optionsText} onChange={(e) => edit(x.key, { optionsText: e.target.value })} /></label>}
-                        <label className="check"><input type="checkbox" checked={!!x.required} onChange={(e) => edit(x.key, { required: e.target.checked })} /> Required</label>
-                      </>
-                    )}
-                    {core && <p className="hint">This is always asked on every registration, so only its wording can change.</p>}
-                    {!x.system && <div className="btns"><button type="button" className="btn small ghost" onClick={() => { setSaved(false); setItems(items.filter((i) => i.key !== x.key)); setOpen(null); }}>Remove</button></div>}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {error && <p className="error">{error}</p>}
-        {saved && <p className="notice">Saved.</p>}
-        <div className="btns q-save"><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
-      </form>
+      {saved && <p className="notice">Saved.</p>}
+      <div className="q-list">
+        {shown.length === 0 && <p className="muted">No questions match.</p>}
+        {shown.map((x) => (
+          <div className="q-row" key={x.key}>
+            <button type="button" className="q-head" onClick={() => openItem(x)}>
+              <span className="q-ico"><Icon name={x.system ? "lock" : "ask"} size={17} /></span>
+              <span className="q-name">{x.label}</span>
+              <span className="q-meta">{x.system && x.core ? "Always asked" : `${typeName(x.type)}${x.required ? " · Required" : ""}`}</span>
+            </button>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
