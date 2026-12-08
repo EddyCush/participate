@@ -33,8 +33,22 @@ export default function DataHub({ webinarId }) {
       .finally(() => setReady(true));
   }, [user, activeOrg, activeEvent, webinarId]);
 
-  const current = data.webinars.find((w) => w.id === show);
-  const fields = current ? current.regFields : [];
+  // Columns follow the registration form: first name, last name, each question, then email and show.
+  const byWebinar = useMemo(() => new Map(data.webinars.map((w) => [w.id, w])), [data]);
+  const columns = useMemo(() => {
+    const seen = new Map();
+    for (const w of data.webinars) {
+      if (show && w.id !== show) continue;
+      for (const f of w.regFields) if (!seen.has(f.label.toLowerCase())) seen.set(f.label.toLowerCase(), f.label);
+    }
+    return [...seen.values()];
+  }, [data, show]);
+  const split = (n) => { const p = String(n || "").trim().split(/\s+/); return [p[0] || "", p.slice(1).join(" ")]; };
+  const answer = (r, label) => {
+    const f = byWebinar.get(r.webinarId)?.regFields.find((x) => x.label.toLowerCase() === label.toLowerCase());
+    return (f && r.answers[f.id]) || "";
+  };
+  const line = (r) => [...split(r.name), ...columns.map((c) => answer(r, c)), r.email, r.webinar, r.at];
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
     return data.rows.filter((r) => (!show || r.webinarId === show) && (!t || [r.name, r.email, r.webinar, ...Object.values(r.answers || {})].some((x) => String(x || "").toLowerCase().includes(t))));
@@ -49,8 +63,8 @@ export default function DataHub({ webinarId }) {
   const unique = new Set(rows.map((r) => r.email.toLowerCase())).size;
 
   function exportCsv() {
-    const head = ["name", "email", "webinar", ...fields.map((f) => f.label), "registered_at"];
-    const lines = rows.map((r) => [r.name, r.email, r.webinar, ...fields.map((f) => r.answers[f.id] || ""), r.at].map(cell).join(","));
+    const head = ["First name", "Last name", ...columns, "Email", "Show", "Registered"];
+    const lines = rows.map((r) => line(r).map(cell).join(","));
     const url = URL.createObjectURL(new Blob([[head.map(cell).join(","), ...lines].join("\n")], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url; a.download = `data-hub-${(ev?.name || "event").replace(/[^\w-]+/g, "-")}.csv`; a.click();
@@ -78,10 +92,10 @@ export default function DataHub({ webinarId }) {
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Show</th>{fields.map((f) => <th key={f.id}>{f.label}</th>)}<th>Registered</th></tr></thead>
+          <thead><tr><th>First name</th><th>Last name</th>{columns.map((c) => <th key={c}>{c}</th>)}<th>Email</th><th>Show</th><th>Registered</th></tr></thead>
           <tbody>
-            {rows.map((r, i) => <tr key={i}><td>{r.name}</td><td>{r.email}</td><td>{r.webinar}</td>{fields.map((f) => <td key={f.id}>{r.answers[f.id] || "–"}</td>)}<td>{fmtDate(r.at)}</td></tr>)}
-            {rows.length === 0 && <tr><td colSpan={4 + fields.length} className="muted">{!ready ? "Loading…" : data.rows.length ? "No registrations match." : "No registrations yet."}</td></tr>}
+            {rows.map((r, i) => { const [fn, ln] = split(r.name); return <tr key={i}><td>{fn}</td><td>{ln || "–"}</td>{columns.map((c) => <td key={c}>{answer(r, c) || "–"}</td>)}<td>{r.email}</td><td>{r.webinar}</td><td>{fmtDate(r.at)}</td></tr>; })}
+            {rows.length === 0 && <tr><td colSpan={5 + columns.length} className="muted">{!ready ? "Loading…" : data.rows.length ? "No registrations match." : "No registrations yet."}</td></tr>}
           </tbody>
         </table>
       </div>
