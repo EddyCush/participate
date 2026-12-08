@@ -81,20 +81,17 @@ export default function PagePreview({ id }) {
         </span>
       </div>
       <div className={`preview-frame ${phone ? "phone" : ""}`}>
-        <PageView ev={ev} page={pg} preview selectedId={selectedId === "hero" ? "hero" : selected?.id} onSelect={setSelectedId} onHeroEdit={editPage} onHeroEdit={editPage}
+        <PageView ev={ev} page={pg} preview selectedId={selected?.id} onSelect={setSelectedId} onHeroEdit={editPage}
           onMove={(src, dest) => apply(moveItem(pg.blocks, src, dest))}
           onRemove={(id) => { if (id === selectedId) setSelectedId(null); apply(removeById(pg.blocks, id)); }}
           right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} />
       </div>
-      {selectedId === "hero" && (
-        <div className="inspector hero-inspector">
-          <div className="blk-head"><b>Banner image: crop and adjust</b><button type="button" className="btn small ghost" onClick={() => setSelectedId(null)}>Done</button></div>
-          <HeroControls pg={pg} edit={editPage} />
-        </div>
-      )}
       {selected && (
-        <div className="inspector">
+        <div className={`inspector ${selected.type === "banner" ? "hero-inspector" : ""}`}>
           <div className="blk-head"><b>{selected.type === "row" ? "Row" : selected.label || selected.title || selected.text || selected.type}: size and spacing</b><button type="button" className="btn small ghost" onClick={() => setSelectedId(null)}>Done</button></div>
+          {selected.type === "banner" && <HeroControls pg={pg} edit={editPage} />}
+          {selected.type === "title" && <label>Headline<input value={pg.headline} onChange={(e) => editPage({ headline: e.target.value })} maxLength={120} placeholder={ev.name} /></label>}
+          {selected.type === "intro" && <label>Introduction<textarea rows={3} value={pg.intro} onChange={(e) => editPage({ intro: e.target.value })} maxLength={2000} /></label>}
           <BlockStyle b={selected} set={(patch) => apply(updateBlock(pg.blocks, selected.id, patch))} />
         </div>
       )}

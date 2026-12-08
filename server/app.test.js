@@ -708,3 +708,17 @@ test("banner image crop and adjust settings are saved and clamped", async () => 
   assert.equal(r.heroBrightness, 120);
   assert.equal(r.heroBg, "#ffffff");
 });
+
+test("older pages get the banner, headline and introduction as movable blocks; saved pages keep their order", async () => {
+  const host = await makeUser("host", "Arr");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Arranged" } })).json;
+  const rec = store.data.events.find((e) => e.id === ev.id);
+  rec.page = { heroUrl: "https://example.com/a.png", intro: "Hi", blocks: [{ id: "b1", type: "button", label: "Go", url: "https://example.com" }] };
+  const old = (await host.c.call(`/api/events/${ev.id}`)).json.page;
+  assert.deepEqual(old.blocks.map((b) => b.type), ["banner", "title", "intro", "button"]);
+  const moved = [old.blocks[3], old.blocks[1], old.blocks[0], old.blocks[2]];
+  const saved = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { ...old, blocks: moved } } })).json.page;
+  assert.deepEqual(saved.blocks.map((b) => b.type), ["button", "title", "banner", "intro"]);
+  const again = (await host.c.call(`/api/events/${ev.id}`)).json.page;
+  assert.deepEqual(again.blocks.map((b) => b.type), ["button", "title", "banner", "intro"]);
+});

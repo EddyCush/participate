@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
+import { PageViewContext } from "./pageCtx.js";
 import { fmtDate } from "../api.js";
 import { eventDates } from "./Events.jsx";
 import { StatusBadge } from "./Home.jsx";
@@ -58,7 +59,30 @@ const boxStyle = (b, inRow) => {
 };
 const BTN = { small: { padding: "7px 14px", fontSize: ".82rem" }, medium: {}, large: { padding: "16px 34px", fontSize: "1.1rem" } };
 
+/** The banner picture, with the crop and adjustments applied. In the preview, drag it (when selected) to move the picture inside it. */
+const HERO_H = { small: 200, medium: 320, large: 480 };
+function Banner({ id, cx }) {
+  const { pg, title, sub, heroSel, onHeroEdit } = cx;
+  if (!safe(pg.heroUrl)) return onHeroEdit ? <div id={id} className="hero-empty">Banner image: add one in the panel that opens when you select this</div> : null;
+  const x = pg.heroX ?? 50, y = pg.heroY ?? 50;
+  const drag = (e) => {
+    if (!onHeroEdit || !heroSel || e.button > 0) return;
+    const r = e.currentTarget.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    const move = (m) => onHeroEdit({ heroX: Math.min(100, Math.max(0, Math.round(x - ((m.clientX - sx) / r.width) * 100))), heroY: Math.min(100, Math.max(0, Math.round(y - ((m.clientY - sy) / r.height) * 100))) });
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  return (
+    <div id={id} className={`hero-box ${pg.heroOverlay ? "with-text" : ""} ${heroSel ? "hero-selected" : ""}`} style={{ height: HERO_H[pg.heroHeight] || 320, background: pg.heroBg || undefined, touchAction: heroSel ? "none" : undefined }} onPointerDown={drag}>
+      <img src={pg.heroUrl} alt="" draggable={false} referrerPolicy="no-referrer" style={{ objectFit: pg.heroFit || "cover", objectPosition: `${x}% ${y}%`, transform: `scale(${(pg.heroZoom || 100) / 100})`, transformOrigin: `${x}% ${y}%`, filter: `brightness(${(pg.heroBrightness || 100) / 100})` }} />
+      {pg.heroOverlay && <div className="hero-text"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>}
+      {heroSel && onHeroEdit && <span className="hero-hint">Drag to reposition</span>}
+    </div>
+  );
+}
+
 function Block({ b, ev, id, cellTools }) {
+  const cx = useContext(PageViewContext);
   const T = ({ children }) => (children ? <h2 className="section">{children}</h2> : null);
   switch (b.type) {
     case "heading": { const H = b.size || "h2"; return <H className={`land-h ${b.size} ${b.align === "center" ? "center" : ""}`} id={id}>{b.text}</H>; }
@@ -76,6 +100,9 @@ function Block({ b, ev, id, cellTools }) {
     case "countdown": return <section id={id}><Countdown label={b.label} target={b.target} /></section>;
     case "faq": return <section id={id}><T>{b.title}</T>{b.items.map((f, i) => <details key={i} className="faq"><summary>{f.q}</summary><Rich text={f.a} /></details>)}</section>;
     case "contact": return <section id={id}><T>{b.title}</T><Rich text={b.text} />{b.email && <p><a href={`mailto:${b.email}`}>{b.email}</a></p>}</section>;
+    case "banner": return <Banner id={id} cx={cx} />;
+    case "title": return cx.titleHidden ? null : <header id={id}><h1>{cx.title}</h1>{cx.sub && <p className="muted">{cx.sub}</p>}</header>;
+    case "intro": return <div id={id}><Rich text={cx.pg.intro || cx.ev.description} /></div>;
     case "divider": return <hr id={id} className="land-hr" />;
     case "spacer": return <div id={id} style={{ height: { small: 12, medium: 32, large: 64 }[b.size || "medium"] }} />;
     case "webinars": return (
@@ -200,19 +227,15 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
   };
   const jump = (e, anchor) => { e.preventDefault(); setOpen(false); root.current?.querySelector(`#${pre}${anchor}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const style = { ...(pg.accent ? { "--accent": pg.accent, "--accent-2": pg.accent } : {}), ...(safe(pg.bgUrl) ? { backgroundImage: `url("${pg.bgUrl}")` } : {}) };
-  // Drag the banner (while it is selected) to move the picture inside it.
-  const heroDrag = (e) => {
-    if (!onHeroEdit || selectedId !== "hero" || e.button > 0) return;
-    const box = e.currentTarget, r = box.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, x0 = pg.heroX ?? 50, y0 = pg.heroY ?? 50;
-    const move = (m) => onHeroEdit({ heroX: Math.min(100, Math.max(0, Math.round(x0 - ((m.clientX - sx) / r.width) * 100))), heroY: Math.min(100, Math.max(0, Math.round(y0 - ((m.clientY - sy) / r.height) * 100))) });
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
-  };
-  const heroH = { small: 200, medium: 320, large: 480 }[pg.heroHeight] || 320;
   const title = pg.headline || ev.name;
   const sub = [pg.headline && ev.name, eventDates(ev)].filter(Boolean).join(" · ");
+  const flat = pg.blocks.flatMap((b) => (b.type === "row" ? [b, ...(b.children || [])] : [b]));
+  const heroSel = !!selectedId && flat.find((b) => b.id === selectedId)?.type === "banner";
+  const titleHidden = !!(safe(pg.heroUrl) && pg.heroOverlay && flat.some((b) => b.type === "banner" && !b.hidden));
+  const cx = { pg, ev, title, sub, heroSel, onHeroEdit, titleHidden };
 
   return (
+    <PageViewContext.Provider value={cx}>
     <div ref={root} className={`landing theme-${pg.theme} font-${pg.font} ${preview ? "is-preview" : ""}`} style={style}>
       <header className="topnav">
         <a className="topnav-brand" href={preview ? undefined : `#/e/${ev.id}`} onClick={preview ? (e) => e.preventDefault() : undefined}>
@@ -228,17 +251,6 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
       </header>
 
       <div className="landing-main" id={`${pre}top`}>
-        {safe(pg.heroUrl) && (
-          <div className={`hero-box ${pg.heroOverlay ? "with-text" : ""} ${onSelect ? "pickable" : ""} ${selectedId === "hero" ? "selected" : ""}`}
-            style={{ height: heroH, background: pg.heroBg || undefined, touchAction: selectedId === "hero" ? "none" : undefined }}
-            onClick={onSelect ? () => onSelect("hero") : undefined} onPointerDown={heroDrag}>
-            <img src={pg.heroUrl} alt="" draggable={false} referrerPolicy="no-referrer" style={{ objectFit: pg.heroFit || "cover", objectPosition: `${pg.heroX ?? 50}% ${pg.heroY ?? 50}%`, transform: `scale(${(pg.heroZoom || 100) / 100})`, transformOrigin: `${pg.heroX ?? 50}% ${pg.heroY ?? 50}%`, filter: `brightness(${(pg.heroBrightness || 100) / 100})` }} />
-            {pg.heroOverlay && <div className="hero-text"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>}
-            {selectedId === "hero" && onHeroEdit && <span className="hero-hint">Drag to reposition</span>}
-          </div>
-        )}
-        {!(safe(pg.heroUrl) && pg.heroOverlay) && <><h1>{title}</h1>{sub && <p className="muted">{sub}</p>}</>}
-        <Rich text={pg.intro || ev.description} />
         {entries.map(({ b }) => (
           <div key={b.id} data-bi="1" data-bid={b.id} data-type={b.type} className={`land-block ${onMove ? "draggable" : ""} ${mark(b.id)}`} style={boxStyle(b, false)} onClickCapture={onSelect ? (e) => pick(e, b.id) : undefined}>
             {controls(b.id)}
@@ -255,5 +267,6 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
         </footer>
       )}
     </div>
+    </PageViewContext.Provider>
   );
 }

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
 import ImageInput from "./ImageInput.jsx";
 import HeroControls from "./HeroControls.jsx";
+import { PageEditContext } from "./pageCtx.js";
 import BlockStyle from "./BlockStyle.jsx";
 import { uid, move, totalBlocks, usePageSync } from "./pageOps.js";
 
@@ -22,6 +23,9 @@ const TYPES = {
   countdown: ["Countdown", () => ({ label: "Starts in", target: "" })],
   faq: ["FAQ", () => ({ title: "FAQ", items: [] })],
   contact: ["Contact", () => ({ title: "Contact", text: "", email: "" })],
+  banner: ["Banner image (crop and adjust)", () => ({})],
+  title: ["Headline and dates", () => ({})],
+  intro: ["Introduction text", () => ({})],
   divider: ["Divider", () => ({})],
   spacer: ["Spacer", () => ({ size: "medium" })],
   webinars: ["Webinar list", () => ({ title: "Webinars" })],
@@ -51,6 +55,7 @@ function Items({ list, blank, max, onChange, render, add }) {
 }
 
 function BlockFields({ b, set, moveOut }) {
+  const pc = useContext(PageEditContext);
   const t = (k, label, extra = {}) => <Field label={label}><input value={b[k] || ""} onChange={(e) => set({ [k]: e.target.value })} {...extra} /></Field>;
   const area = (k, label, rows = 4) => <Field label={label} hint="Blank line = new paragraph. Use - for bullets, **bold**, *italic*, [text](https://link)."><textarea rows={rows} value={b[k] || ""} onChange={(e) => set({ [k]: e.target.value })} /></Field>;
   switch (b.type) {
@@ -67,6 +72,9 @@ function BlockFields({ b, set, moveOut }) {
     case "faq": return <>{t("title", "Title")}<Items list={b.items} blank={() => ({ q: "", a: "" })} max={15} add="+ Add question" onChange={(items) => set({ items })} render={(f, up) => <><input placeholder="Question" value={f.q} onChange={(e) => up({ q: e.target.value })} /><textarea rows={2} placeholder="Answer" value={f.a} onChange={(e) => up({ a: e.target.value })} /></>} /></>;
     case "contact": return <>{t("title", "Title")}{area("text", "Text", 3)}{t("email", "Contact email (optional)", { type: "email" })}</>;
     case "spacer": return <Field label="Size"><Sel value={b.size} onChange={(v) => set({ size: v })} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]} /></Field>;
+    case "banner": return pc ? <HeroControls pg={pc.pg} edit={pc.edit} /> : null;
+    case "title": return pc ? <Field label="Headline" hint="Shown with the event name and dates underneath."><input value={pc.pg.headline} onChange={(e) => pc.edit({ headline: e.target.value })} maxLength={120} /></Field> : null;
+    case "intro": return pc ? <Field label="Introduction" hint="Blank line = new paragraph. Use - for bullets, **bold**, *italic*, [text](https://link)."><textarea rows={4} value={pc.pg.intro} onChange={(e) => pc.edit({ intro: e.target.value })} maxLength={2000} /></Field> : null;
     case "webinars": return t("title", "Title");
     case "row": return <RowFields b={b} set={set} moveOut={moveOut} />;
     default: return null;
@@ -188,7 +196,7 @@ export default function PageEditor() {
       </div>
 
       <div>
-        <form className="form wide edit-pane" onSubmit={save}>
+        <PageEditContext.Provider value={{ pg, edit }}><form className="form wide edit-pane" onSubmit={save}>
           <fieldset>
             <legend>Look and feel</legend>
             <Field label="Theme"><Sel value={pg.theme} onChange={(v) => edit({ theme: v })} options={[["dark", "Dark"], ["light", "Light"]]} /></Field>
@@ -196,13 +204,6 @@ export default function PageEditor() {
             <Field label="Accent colour"><input value={pg.accent} onChange={set("accent")} placeholder="#8b7cff" maxLength={7} /></Field>
             <Field label="Logo (menu bar)"><ImageInput value={pg.logoUrl} onChange={(v) => edit({ logoUrl: v })} /></Field>
             <Field label="Background image"><ImageInput value={pg.bgUrl} onChange={(v) => edit({ bgUrl: v })} /></Field>
-          </fieldset>
-
-          <fieldset>
-            <legend>Top of the page</legend>
-            <Field label="Headline"><input value={pg.headline} onChange={set("headline")} maxLength={120} placeholder={ev.name} /></Field>
-            <Field label="Introduction" hint="Blank line = new paragraph. Use - for bullets, **bold**, *italic*, [text](https://link)."><textarea rows={4} value={pg.intro} onChange={set("intro")} maxLength={2000} /></Field>
-            <HeroControls pg={pg} edit={edit} />
           </fieldset>
 
           <fieldset>
@@ -230,7 +231,7 @@ export default function PageEditor() {
             ))}
             {pg.blocks.length < 40 && (
               <div className="regq-row">
-                <Sel value={newType} onChange={setNewType} options={Object.entries(TYPES).map(([k, v]) => [k, v[0]])} />
+                <Sel value={newType} onChange={setNewType} options={Object.entries(TYPES).filter(([k]) => !["banner", "title", "intro"].includes(k) || !pg.blocks.some((x) => x.type === k)).map(([k, v]) => [k, v[0]])} />
                 <button type="button" className="btn small" onClick={addBlock}>+ Add block</button>
               </div>
             )}
@@ -250,7 +251,7 @@ export default function PageEditor() {
 
           {error && <p className="error">{error}</p>}
           <div className="btns"><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save page"}</button>{saved && <span className="muted">Saved. The live page is updated.</span>}</div>
-        </form>
+        </form></PageEditContext.Provider>
 
       </div>
     </section>

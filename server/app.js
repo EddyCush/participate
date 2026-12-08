@@ -236,7 +236,12 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     // Older saved buttons kept their look in "style"; blocks now keep size and spacing there.
     const fix = (b) => (b.type === "button" && typeof b.style === "string" ? { ...b, look: b.style, style: {} } : b.type === "row" ? { ...b, children: (b.children || []).map(fix) } : b);
     blocks = blocks.map(fix);
+    // The banner, headline and introduction are blocks too, so they can be moved anywhere. Older pages get them at the top.
+    if (!p.arranged && !blocks.some((b) => ["banner", "title", "intro"].includes(b.type))) {
+      blocks = [...(p.heroUrl ? [{ id: "banner", type: "banner" }] : []), { id: "title", type: "title" }, { id: "intro", type: "intro" }, ...blocks];
+    }
     return {
+      arranged: true,
       headline: p.headline || "", intro: p.intro || "", heroUrl: p.heroUrl || "", heroHeight: p.heroHeight || "medium", heroOverlay: !!p.heroOverlay,
       heroFit: p.heroFit === "contain" ? "contain" : "cover", heroZoom: p.heroZoom || 100, heroX: p.heroX ?? 50, heroY: p.heroY ?? 50, heroBrightness: p.heroBrightness || 100, heroBg: p.heroBg || "",
       accent: p.accent || "", theme: p.theme || "dark", font: p.font || "sans", bgUrl: p.bgUrl || "", logoUrl: p.logoUrl || "",
@@ -258,7 +263,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     const need = (v, msg) => { if (!v) throw new HttpError(400, msg); return v; };
     const accent = clip(pg.accent, 7);
     if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) throw new HttpError(400, "Accent colour must look like #8b7cff");
-    const TYPES = ["heading", "text", "image", "video", "button", "columns", "gallery", "speakers", "agenda", "countdown", "faq", "contact", "divider", "spacer", "webinars", "row"];
+    const TYPES = ["heading", "text", "image", "video", "button", "columns", "gallery", "speakers", "agenda", "countdown", "faq", "contact", "divider", "spacer", "webinars", "banner", "title", "intro", "row"];
     const block = (x, depth = 0) => {
       const type = pick(x?.type, TYPES, "");
       if (!type) throw new HttpError(400, "Unknown block type");
@@ -299,6 +304,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       return o;
     };
     const page = {
+      arranged: true,
       headline: clip(pg.headline, 120), intro: clip(pg.intro, 2000), heroUrl: link(pg.heroUrl, "Banner image"),
       heroHeight: pick(pg.heroHeight, ["small", "medium", "large"], "medium"), heroOverlay: !!pg.heroOverlay,
       heroFit: pick(pg.heroFit, ["cover", "contain"], "cover"), heroZoom: Math.min(300, Math.max(100, Math.round(Number(pg.heroZoom) || 100))),

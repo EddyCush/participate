@@ -509,3 +509,6 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .hero-inspector { max-height: 38vh; overflow-y: auto; }
 .hero-inspector .hero-controls { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: start; }
 .hero-inspector .hero-controls > .check, .hero-inspector .hero-controls > .btns { grid-column: 1 / -1; }
+.hero-box.hero-selected { cursor: grab; }
+.hero-box + *, .land-block .hero-box { margin-bottom: 0; }
+.hero-empty { border: 2px dashed var(--line); border-radius: 16px; padding: 28px; text-align: center; color: var(--muted); }
