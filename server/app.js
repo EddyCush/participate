@@ -182,7 +182,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       const sq = sysById(id, ev);
       if (sq) return sq.core ? null : { id: sq.id, label: sq.label, required: !!sq.required || (form.required || []).includes(id), type: sq.type, options: sq.options || [], system: true };
       const q = (ev.questions || []).find((x) => x.id === id);
-      return q ? { id: q.id, label: q.label, required: !!q.required, type: q.type, options: q.options || [] } : null;
+      return q ? { id: q.id, label: q.label, required: !!q.required || (form.required || []).includes(id), type: q.type, options: q.options || [] } : null;
     }).filter(Boolean);
   };
   const answerFor = (f, raw) => {
@@ -368,8 +368,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         let id = /^[\w-]{1,24}$/.test(String(f?.id || "")) ? String(f.id) : randomBytes(4).toString("hex");
         while (seen.has(id)) id = randomBytes(4).toString("hex");
         seen.add(id);
-        const questionIds = (Array.isArray(f.questionIds) ? f.questionIds : []).map(String).filter((q) => known.has(q)).slice(0, 30);
-        const required = (Array.isArray(f.required) ? f.required : []).map(String).filter((q) => q.startsWith("sys-") && questionIds.includes(q));
+        const questionIds = (Array.isArray(f.questionIds) ? f.questionIds : []).map(String).filter((q) => known.has(q)).slice(0, 60);
+        const required = (Array.isArray(f.required) ? f.required : []).map(String).filter((q) => questionIds.includes(q));
         return { id, name, description: clip(f?.description, 300), questionIds, required };
       });
       for (const w of db.webinars) if (w.eventId === ev.id && w.formId && !seen.has(w.formId)) w.formId = "";

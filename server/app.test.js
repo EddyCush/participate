@@ -722,3 +722,15 @@ test("older pages get the banner, headline and introduction as movable blocks; s
   const again = (await host.c.call(`/api/events/${ev.id}`)).json.page;
   assert.deepEqual(again.blocks.map((b) => b.type), ["button", "title", "banner", "intro"]);
 });
+
+test("a form keeps the creator's chosen questions, order and required flags", async () => {
+  const host = await makeUser("host", "Fo");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Choose" } })).json;
+  const qs = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { questions: [{ label: "Diet", type: "text" }] } })).json.questions;
+  const forms = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { forms: [{ name: "Mine", questionIds: [qs[0].id, "sys-city", "sys-job"], required: [qs[0].id, "sys-city", "sys-phone1"] }] } })).json.forms;
+  assert.deepEqual(forms[0].questionIds, [qs[0].id, "sys-city", "sys-job"]);
+  assert.deepEqual(forms[0].required, [qs[0].id, "sys-city"]);
+  const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "M", startsAt: "2030-01-01T10:00:00Z", eventId: ev.id, formId: forms[0].id } })).json;
+  const f = (await host.c.call(`/api/webinars/${w.id}`)).json.regFields;
+  assert.deepEqual(f.map((x) => [x.label, x.required]), [["Diet", true], ["City", true], ["Job", false]]);
+});
