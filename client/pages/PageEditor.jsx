@@ -24,6 +24,7 @@ const TYPES = {
   divider: ["Divider", () => ({})],
   spacer: ["Spacer", () => ({ size: "medium" })],
   webinars: ["Webinar list", () => ({ title: "Webinars" })],
+  row: ["Row: side by side or grid", () => ({ perRow: 2, widths: "equal", valign: "top", gap: "medium", children: [] })],
 };
 
 function Field({ label, children, hint }) { return <label>{label}{children}{hint && <span className="hint">{hint}</span>}</label>; }
@@ -48,7 +49,7 @@ function Items({ list, blank, max, onChange, render, add }) {
   );
 }
 
-function BlockFields({ b, set }) {
+function BlockFields({ b, set, moveOut }) {
   const t = (k, label, extra = {}) => <Field label={label}><input value={b[k] || ""} onChange={(e) => set({ [k]: e.target.value })} {...extra} /></Field>;
   const area = (k, label, rows = 4) => <Field label={label} hint="Blank line = new paragraph. Use - for bullets, **bold**, *italic*, [text](https://link)."><textarea rows={rows} value={b[k] || ""} onChange={(e) => set({ [k]: e.target.value })} /></Field>;
   switch (b.type) {
@@ -66,8 +67,47 @@ function BlockFields({ b, set }) {
     case "contact": return <>{t("title", "Title")}{area("text", "Text", 3)}{t("email", "Contact email (optional)", { type: "email" })}</>;
     case "spacer": return <Field label="Size"><Sel value={b.size} onChange={(v) => set({ size: v })} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]} /></Field>;
     case "webinars": return t("title", "Title");
+    case "row": return <RowFields b={b} set={set} moveOut={moveOut} />;
     default: return null;
   }
+}
+
+const CHILD_TYPES = Object.entries(TYPES).filter(([k]) => k !== "row");
+
+/** A row puts blocks side by side (2 to 4 per row); more blocks than columns wrap into a grid. */
+function RowFields({ b, set, moveOut }) {
+  const [add, setAdd] = useState("text");
+  const kids = b.children;
+  const upd = (i, patch) => set({ children: kids.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  return (
+    <>
+      <Field label="Blocks per row" hint="Add more blocks than columns and they wrap into a grid."><Sel value={String(b.perRow)} onChange={(v) => set({ perRow: Number(v) })} options={[["1", "1 (stacked)"], ["2", "2 (side by side)"], ["3", "3"], ["4", "4"]]} /></Field>
+      {Number(b.perRow) === 2 && <Field label="Column widths"><Sel value={b.widths} onChange={(v) => set({ widths: v })} options={[["equal", "Equal"], ["wide-left", "Wider on the left"], ["wide-right", "Wider on the right"]]} /></Field>}
+      <Field label="Line up"><Sel value={b.valign} onChange={(v) => set({ valign: v })} options={[["top", "Top"], ["center", "Middle"]]} /></Field>
+      <Field label="Space between"><Sel value={b.gap} onChange={(v) => set({ gap: v })} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]} /></Field>
+      {kids.map((c, i) => (
+        <div key={c.id} className={`blk ${c.hidden ? "hidden-blk" : ""}`}>
+          <div className="blk-head">
+            <b>{i + 1}. {TYPES[c.type]?.[0] || c.type}{c.hidden ? " (hidden)" : ""}</b>
+            <div className="btns">
+              <button type="button" className="btn small ghost" disabled={i === 0} onClick={() => set({ children: move(kids, i, -1) })}>Up</button>
+              <button type="button" className="btn small ghost" disabled={i === kids.length - 1} onClick={() => set({ children: move(kids, i, 1) })}>Down</button>
+              <button type="button" className="btn small ghost" onClick={() => upd(i, { hidden: !c.hidden })}>{c.hidden ? "Show" : "Hide"}</button>
+              <button type="button" className="btn small ghost" onClick={() => moveOut(i)}>Move out of row</button>
+              <button type="button" className="btn small ghost" onClick={() => set({ children: kids.filter((_, j) => j !== i) })}>Remove</button>
+            </div>
+          </div>
+          <BlockFields b={c} set={(patch) => upd(i, patch)} />
+        </div>
+      ))}
+      {kids.length < 12 && (
+        <div className="regq-row">
+          <Sel value={add} onChange={setAdd} options={CHILD_TYPES.map(([k, v]) => [k, v[0]])} />
+          <button type="button" className="btn small" onClick={() => set({ children: [...kids, { id: uid(), type: add, hidden: false, menuLabel: "", ...TYPES[add][1]() }] })}>+ Add to row</button>
+        </div>
+      )}
+    </>
+  );
 }
 
 /** Public Page: edit the landing page registrants see for the active event, with a live preview. */
@@ -175,12 +215,15 @@ export default function PageEditor() {
                   <div className="btns">
                     <button type="button" className="btn small ghost" disabled={i === 0} onClick={() => setBlocks(move(pg.blocks, i, -1))}>Up</button>
                     <button type="button" className="btn small ghost" disabled={i === pg.blocks.length - 1} onClick={() => setBlocks(move(pg.blocks, i, 1))}>Down</button>
+                    {i > 0 && pg.blocks[i - 1].type === "row" && b.type !== "row" && pg.blocks[i - 1].children.length < 12 && (
+                      <button type="button" className="btn small ghost" onClick={() => setBlocks(pg.blocks.flatMap((x, j) => (j === i - 1 ? [{ ...x, children: [...x.children, b] }] : j === i ? [] : [x])))}>Move into row above</button>
+                    )}
                     <button type="button" className="btn small ghost" onClick={() => patchBlock(i, { hidden: !b.hidden })}>{b.hidden ? "Show" : "Hide"}</button>
                     <button type="button" className="btn small ghost" onClick={() => { const c = JSON.parse(JSON.stringify(b)); c.id = uid(); setBlocks([...pg.blocks.slice(0, i + 1), c, ...pg.blocks.slice(i + 1)]); }}>Duplicate</button>
                     <button type="button" className="btn small ghost" onClick={() => setBlocks(pg.blocks.filter((_, j) => j !== i))}>Remove</button>
                   </div>
                 </div>
-                <BlockFields b={b} set={(patch) => patchBlock(i, patch)} />
+                <BlockFields b={b} set={(patch) => patchBlock(i, patch)} moveOut={(ci) => { const child = b.children[ci]; const rest = b.children.filter((_, j) => j !== ci); setBlocks([...pg.blocks.slice(0, i), { ...b, children: rest }, child, ...pg.blocks.slice(i + 1)]); }} />
                 {!["divider", "spacer"].includes(b.type) && <Field label="Name in menu bar (optional)"><input value={b.menuLabel || ""} maxLength={30} onChange={(e) => patchBlock(i, { menuLabel: e.target.value })} /></Field>}
               </div>
             ))}

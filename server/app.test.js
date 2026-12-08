@@ -596,3 +596,15 @@ test("event landing page blocks and registrant landing", async () => {
   const att = await makeUser("attendee", "Reg");
   assert.equal((await att.c.call("/api/me/landing")).status, 200);
 });
+
+test("rows hold blocks side by side but cannot nest", async () => {
+  const ev = (await oa.call("/api/admin/events", { method: "POST", body: { name: "Rows event" } })).json;
+  const patch = (blocks) => oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { blocks } } });
+  assert.equal((await patch([{ type: "row", children: [{ type: "row" }] }])).status, 400);
+  const ok = await patch([{ type: "row", perRow: 3, widths: "wide-left", children: [{ type: "heading", text: "A" }, { type: "text", body: "B" }, { type: "button", label: "C", url: "https://example.com" }] }]);
+  assert.equal(ok.status, 200, ok.text);
+  const b = (await newClient().call(`/api/events/${ev.id}`)).json.page.blocks[0];
+  assert.equal(b.perRow, 3);
+  assert.equal(b.children.length, 3);
+  assert.ok(b.children[0].id);
+});

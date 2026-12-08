@@ -215,8 +215,8 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     const need = (v, msg) => { if (!v) throw new HttpError(400, msg); return v; };
     const accent = clip(pg.accent, 7);
     if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) throw new HttpError(400, "Accent colour must look like #8b7cff");
-    const TYPES = ["heading", "text", "image", "video", "button", "columns", "gallery", "speakers", "agenda", "countdown", "faq", "contact", "divider", "spacer", "webinars"];
-    const block = (x) => {
+    const TYPES = ["heading", "text", "image", "video", "button", "columns", "gallery", "speakers", "agenda", "countdown", "faq", "contact", "divider", "spacer", "webinars", "row"];
+    const block = (x, depth = 0) => {
       const type = pick(x?.type, TYPES, "");
       if (!type) throw new HttpError(400, "Unknown block type");
       const o = { id: rid(x.id), type, hidden: !!x.hidden, menuLabel: clip(x.menuLabel, 30) };
@@ -242,6 +242,10 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
       if (type === "spacer") o.size = pick(x.size, ["small", "medium", "large"], "medium");
       if (type === "webinars") o.title = clip(x.title, 80) || "Webinars";
+      if (type === "row") {
+        if (depth > 0) throw new HttpError(400, "A row can't go inside another row");
+        Object.assign(o, { perRow: Math.min(4, Math.max(1, Math.floor(Number(x.perRow) || 2))), widths: pick(x.widths, ["equal", "wide-left", "wide-right"], "equal"), valign: pick(x.valign, ["top", "center"], "top"), gap: pick(x.gap, ["small", "medium", "large"], "medium"), children: arr(x.children, 12, "Row").map((c) => block(c, 1)) });
+      }
       return o;
     };
     const page = {

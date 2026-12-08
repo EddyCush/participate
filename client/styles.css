@@ -339,3 +339,10 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .land-block.drop-before::before, .drop-end { content: ""; display: block; height: 4px; border-radius: 4px; background: var(--accent); margin: -4px 0 8px; }
 .drop-end { margin: 8px 0; }
 .drag-handle:active { cursor: grabbing; }
+
+/* Rows: side by side or grid */
+.land-row { display: grid; }
+.row-cell { min-width: 0; }
+.row-cell > section > h2.section:first-child { margin-top: 0; }
+.row-cell .land-fig.half { max-width: 100%; }
+@media (max-width: 760px) { .land-row { grid-template-columns: 1fr !important; } }

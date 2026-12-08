@@ -73,6 +73,16 @@ function Block({ b, ev, id }) {
         )}
       </section>
     );
+    case "row": {
+      const n = Math.min(4, Math.max(1, b.perRow || 2));
+      const cols = n === 2 && b.widths === "wide-left" ? "2fr 1fr" : n === 2 && b.widths === "wide-right" ? "1fr 2fr" : `repeat(${n}, minmax(0, 1fr))`;
+      const gap = { small: 10, medium: 20, large: 36 }[b.gap || "medium"];
+      return (
+        <div id={id} className="land-row" style={{ gridTemplateColumns: cols, gap, alignItems: b.valign === "center" ? "center" : "start" }}>
+          {b.children.filter((c) => !c.hidden).map((c) => <div key={c.id} className="row-cell"><Block b={c} ev={ev} id={`${id}-${c.id}`} /></div>)}
+        </div>
+      );
+    }
     default: return null;
   }
 }
