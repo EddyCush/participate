@@ -35,7 +35,8 @@ export default function Questions() {
   if (!ev) return <section><h1>Questions</h1><p className="notice">Choose an event on the <a href="#/admin">Events</a> page first.</p></section>;
 
   const opts = (x) => (x.type === "choice" ? x.optionsText.split("\n").map((o) => o.trim()).filter(Boolean) : []);
-  const shown = items.filter((x) => (kind === "all" || (kind === "system") === x.system) && x.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const byName = (a, b) => a.label.localeCompare(b.label, "en-GB", { sensitivity: "base", numeric: true });
+  const shown = items.filter((x) => (kind === "all" || (kind === "system") === x.system) && x.label.toLowerCase().includes(q.trim().toLowerCase())).sort(byName);
   const openItem = (x) => { setDraft({ ...x }); setOrig(JSON.stringify(x)); setSaved(false); setError(""); };
   const add = () => { openItem({ key: `new${++n}`, isNew: true, label: "", type: "text", required: false, options: [], optionsText: "", system: false }); };
   const dirty = draft && (draft.isNew ? draft.label.trim() !== "" : JSON.stringify(draft) !== orig);
