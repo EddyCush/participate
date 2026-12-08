@@ -161,15 +161,17 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   /** Standard questions every event has. First name, last name and email are always collected, so they're core. */
   const SYSTEM_QUESTIONS = [["firstname", "First Name", 1], ["lastname", "Last Name", 1], ["job", "Job"], ["company", "Company"], ["country", "Country"], ["email", "Email Address", 1], ["county", "County"], ["state", "State"], ["postcode", "Post Code"], ["address1", "Address 1"], ["address2", "Address 2"], ["address3", "Address 3"], ["website", "Website"], ["city", "City"], ["title", "Title"], ["phone1", "Phone 1"], ["phone2", "Phone 2"]]
     .map(([k, label, core]) => ({ id: `sys-${k}`, label, type: "text", options: [], required: false, system: true, core: !!core }));
-  const sysById = (id) => SYSTEM_QUESTIONS.find((q) => q.id === id);
+  /** The standard questions for an event, with any edits the organiser has made. */
+  const sysList = (ev) => SYSTEM_QUESTIONS.map((q) => ({ ...q, ...((ev?.sysQuestions || {})[q.id] || {}) }));
+  const sysById = (id, ev) => sysList(ev).find((q) => q.id === id);
   /** The registration questions a webinar asks: from its chosen form (built under Connecting), else its own custom list. */
   const fieldsOf = (w) => {
     const ev = w.eventId ? eventOf(w.eventId) : null;
     const form = w.formId && ev ? (ev.forms || []).find((f) => f.id === w.formId) : null;
     if (!form) return (w.regFields || []).map((f) => ({ ...f, type: "text", options: [] }));
     return form.questionIds.map((id) => {
-      const sq = sysById(id);
-      if (sq) return sq.core ? null : { id: sq.id, label: sq.label, required: (form.required || []).includes(id), type: "text", options: [], system: true };
+      const sq = sysById(id, ev);
+      if (sq) return sq.core ? null : { id: sq.id, label: sq.label, required: !!sq.required || (form.required || []).includes(id), type: sq.type, options: sq.options || [], system: true };
       const q = (ev.questions || []).find((x) => x.id === id);
       return q ? { id: q.id, label: q.label, required: !!q.required, type: q.type, options: q.options || [] } : null;
     }).filter(Boolean);
@@ -212,7 +214,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const publicEvent = (e) => ({
     id: e.id, orgId: e.orgId, orgName: orgOf(e.orgId)?.name || "", orgSlug: orgOf(e.orgId)?.slug || "",
     name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
-    page: publicPage(e), questions: e.questions || [], forms: e.forms || [], systemQuestions: SYSTEM_QUESTIONS,
+    page: publicPage(e), questions: e.questions || [], forms: e.forms || [], systemQuestions: sysList(e),
   });
   /** The editable landing page for an event, with defaults filled in. Pages saved as plain sections become blocks. */
   const publicPage = (e) => {
@@ -323,6 +325,19 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         return { id, label, type, options, required: !!q?.required };
       });
       for (const f of ev.forms || []) f.questionIds = f.questionIds.filter((id) => seen.has(id) || id.startsWith("sys-"));
+    }
+    if (b.sysQuestions !== undefined) {
+      const out = {};
+      for (const base of SYSTEM_QUESTIONS) {
+        const q = b.sysQuestions?.[base.id];
+        if (!q) continue;
+        const label = clip(q.label, 120) || base.label;
+        const type = base.core ? "text" : ["text", "longtext", "choice"].includes(q.type) ? q.type : "text";
+        const options = type === "choice" ? (Array.isArray(q.options) ? q.options : []).map((o) => clip(o, 80)).filter(Boolean).slice(0, 20) : [];
+        if (type === "choice" && options.length < 2) throw new HttpError(400, `"${label}" needs at least two options`);
+        out[base.id] = { label, type, options, required: !base.core && !!q.required };
+      }
+      ev.sysQuestions = out;
     }
     if (b.forms !== undefined) {
       if (!Array.isArray(b.forms) || b.forms.length > 20) throw new HttpError(400, "An event can have up to 20 forms");

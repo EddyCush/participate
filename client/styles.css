@@ -471,3 +471,18 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .nav-static { cursor: default; color: var(--muted); }
 .nav-sub .nav-sub2 { margin-left: 14px; padding-left: 4px; }
 .nav-sub2 .nav-item { gap: 8px; padding-inline: 8px; }
+
+/* Questions list */
+.q-toolbar { display: flex; gap: 10px; align-items: center; margin: 14px 0; flex-wrap: wrap; }
+.q-search { flex: 1 1 220px; }
+.q-toolbar select { flex: 0 0 auto; width: auto; }
+.q-list { display: grid; gap: 8px; }
+.q-row { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.q-row.open { border-color: rgba(139,124,255,.5); }
+.q-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 14px; background: none; border: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.q-head:hover { background: rgba(255,255,255,.04); }
+.q-ico { color: var(--muted); display: flex; }
+.q-name { flex: 1; font-weight: 600; }
+.q-meta { color: var(--muted); font-size: .8rem; }
+.q-edit { display: grid; gap: 10px; padding: 4px 14px 14px; }
+.q-save { margin-top: 16px; position: sticky; bottom: 12px; }

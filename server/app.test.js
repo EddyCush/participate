@@ -664,3 +664,13 @@ test("standard system questions can be put on a form", async () => {
   assert.equal((await reg({})).status, 400);
   assert.equal((await reg({ "sys-job": "Dev" })).status, 200);
 });
+
+test("standard questions can be edited per event", async () => {
+  const host = await makeUser("host", "Ed");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Edit" } })).json;
+  const r = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { sysQuestions: { "sys-job": { label: "Role", type: "choice", options: ["Dev", "Ops"], required: true } } } })).json;
+  const job = r.systemQuestions.find((q) => q.id === "sys-job");
+  assert.equal(job.label, "Role");
+  assert.equal(job.type, "choice");
+  assert.equal(r.systemQuestions.find((q) => q.id === "sys-company").label, "Company");
+});
