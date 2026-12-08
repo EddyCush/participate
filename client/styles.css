@@ -353,3 +353,9 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 @media (hover: none) { .remove-btn { opacity: .85; } }
 .row-cell { position: relative; }
 .cell-remove { left: auto; right: 0; top: 0; }
+
+/* Live preview in its own tab */
+.preview-tab { min-height: 100vh; background: var(--bg); }
+.preview-bar.sticky { position: sticky; top: 0; z-index: 60; flex-wrap: wrap; gap: 8px; }
+.preview-tab .preview-frame.phone { max-width: 390px; margin: 0 auto; border-inline: 1px solid var(--line); }
+.preview-tab .is-preview { min-height: calc(100vh - 50px); }

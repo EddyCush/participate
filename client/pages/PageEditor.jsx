@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
-import PageView from "./PageView.jsx";
+import { uid, move, totalBlocks, usePageSync } from "./pageOps.js";
 
-const uid = () => Math.random().toString(16).slice(2, 10);
-const move = (list, i, d) => { const a = [...list]; const j = i + d; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; };
 const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 
 const TYPES = {
@@ -115,12 +113,11 @@ export default function PageEditor() {
   const { user, can, loading, isPlatform, activeEvent, events, reloadEvents } = useAuth();
   const ev = events.find((e) => e.id === activeEvent);
   const [pg, setPg] = useState(null);
-  const [webinars, setWebinars] = useState([]);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState("edit"); // small screens: edit | preview
-  const [phone, setPhone] = useState(false);
+  const changed = useRef(false);
+  const pgRef = useRef(null);
   const [newType, setNewType] = useState("text");
   const [history, setHistory] = useState([]);
 
@@ -129,8 +126,16 @@ export default function PageEditor() {
     setHistory([]);
     if (!ev) return setPg(null);
     setPg({ ...ev.page, blocks: ev.page.blocks.map((b) => ({ ...b })) });
-    api(`/api/events/${ev.id}`).then((d) => setWebinars(d.webinars)).catch(() => {});
   }, [activeEvent, events.length]);
+
+  pgRef.current = pg;
+  const send = usePageSync(ev?.id, {
+    onState: (page) => { setPg(page); setSaved(false); },
+    onHello: () => { if (pgRef.current) send("state", { page: pgRef.current }); },
+    onSaved: () => setSaved(true),
+  });
+  // Tell the live preview tab about every change made here.
+  useEffect(() => { if (changed.current && pg) { changed.current = false; send("state", { page: pg }); } }, [pg, send]);
 
   if (loading) return <p className="muted">Loading…</p>;
   if (!user) return <Login next="#/admin/page" />;
@@ -138,30 +143,17 @@ export default function PageEditor() {
   if (!ev) return <section><h1>Public Page</h1><p className="notice">Choose an event first. <a href="#/admin">Go to Events</a></p></section>;
   if (!pg) return <p className="muted">Loading…</p>;
 
-  const total = (list) => list.reduce((n, b) => n + 1 + (b.children ? b.children.length : 0), 0);
-  // Removing anything keeps a copy so it can be undone.
+    // Removing anything keeps a copy so it can be undone.
   const edit = (patch) => {
     setSaved(false);
-    if (patch.blocks && total(patch.blocks) < total(pg.blocks)) setHistory((h) => [...h.slice(-19), pg.blocks]);
+    changed.current = true;
+    if (patch.blocks && totalBlocks(patch.blocks) < totalBlocks(pg.blocks)) setHistory((h) => [...h.slice(-19), pg.blocks]);
     setPg((p) => ({ ...p, ...patch }));
   };
-  const undo = () => { const last = history[history.length - 1]; if (!last) return; setHistory(history.slice(0, -1)); setSaved(false); setPg((p) => ({ ...p, blocks: last })); };
-  const removeAt = (i) => setBlocks(pg.blocks.filter((_, j) => j !== i));
-  const removeChild = (i, ci) => setBlocks(pg.blocks.map((b, j) => (j === i ? { ...b, children: b.children.filter((_, k) => k !== ci) } : b)));
+  const undo = () => { const last = history[history.length - 1]; if (!last) return; setHistory(history.slice(0, -1)); setSaved(false); changed.current = true; setPg((p) => ({ ...p, blocks: last })); };
   const set = (k) => (e) => edit({ [k]: e.target.value });
   const setBlocks = (blocks) => edit({ blocks });
   const patchBlock = (i, patch) => setBlocks(pg.blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)));
-  // Called by the preview when a block is dropped: put it before block `before` (null = the end).
-  const reorder = (from, before) => {
-    setPg((p) => {
-      const list = [...p.blocks];
-      const [item] = list.splice(from, 1);
-      let at = before === null ? list.length : before > from ? before - 1 : before;
-      list.splice(at, 0, item);
-      return { ...p, blocks: list };
-    });
-    setSaved(false);
-  };
   const addBlock = () => setBlocks([...pg.blocks, { id: uid(), type: newType, hidden: false, menuLabel: "", ...TYPES[newType][1]() }]);
 
   async function save(e) {
@@ -172,6 +164,7 @@ export default function PageEditor() {
       await api(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: pg } });
       await reloadEvents();
       setSaved(true);
+      send("saved");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -179,25 +172,22 @@ export default function PageEditor() {
     }
   }
 
-  const previewEv = { ...ev, webinars };
   return (
     <section>
       <div className="bar">
         <div>
           <p className="small"><a href="#/admin">← Events</a></p>
           <h1>Public Page · {ev.name}</h1>
-          <p className="muted small">What registrants see when they sign in. The preview updates as you type; nothing goes live until you save.</p>
+          <p className="muted small">What registrants see when they sign in. Open the live preview in a new tab to see changes as you make them, and to drag and remove blocks there. Nothing goes live until you save.</p>
         </div>
-        <a className="btn ghost" href={`#/e/${ev.id}`} target="_blank" rel="noopener noreferrer">View page ↗</a>
+        <span className="btns">
+          <a className="btn ghost" href={`#/preview/${ev.id}`} target="_blank" rel="noopener noreferrer">Live preview ↗</a>
+          <a className="btn ghost" href={`#/e/${ev.id}`} target="_blank" rel="noopener noreferrer">View page ↗</a>
+        </span>
       </div>
 
-      <div className="editor-tabs">
-        <button type="button" className={`btn small ${view === "edit" ? "" : "ghost"}`} onClick={() => setView("edit")}>Edit</button>
-        <button type="button" className={`btn small ${view === "preview" ? "" : "ghost"}`} onClick={() => setView("preview")}>Preview</button>
-      </div>
-
-      <div className={`editor-grid show-${view}`}>
-        <form className="form edit-pane" onSubmit={save}>
+      <div>
+        <form className="form wide edit-pane" onSubmit={save}>
           <fieldset>
             <legend>Look and feel</legend>
             <Field label="Theme"><Sel value={pg.theme} onChange={(v) => edit({ theme: v })} options={[["dark", "Dark"], ["light", "Light"]]} /></Field>
@@ -262,15 +252,6 @@ export default function PageEditor() {
           <div className="btns"><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save page"}</button>{saved && <span className="muted">Saved. The live page is updated.</span>}</div>
         </form>
 
-        <aside className="preview-pane">
-          <div className="preview-bar">
-            <span>Live preview · drag <b>⠿</b> to move, <b>✕</b> to remove</span>
-            <span className="btns">
-              {history.length > 0 && <button type="button" className="btn small ghost" onClick={undo}>Undo</button>}
-              <button type="button" className="btn small" disabled={busy} onClick={save}>{busy ? "Saving…" : saved ? "Saved ✓" : "Save"}</button><button type="button" className={`btn small ${phone ? "ghost" : ""}`} onClick={() => setPhone(false)}>Desktop</button><button type="button" className={`btn small ${phone ? "" : "ghost"}`} onClick={() => setPhone(true)}>Phone</button></span>
-          </div>
-          <div className="preview-scroll"><div className={`preview-frame ${phone ? "phone" : ""}`}><PageView ev={previewEv} page={pg} preview onReorder={reorder} onRemove={removeAt} onRemoveChild={removeChild} right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} /></div></div>
-        </aside>
       </div>
     </section>
   );

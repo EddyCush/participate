@@ -13,6 +13,7 @@ import OrgSettings from "./pages/OrgSettings.jsx";
 import DataHub from "./pages/DataHub.jsx";
 import Landing from "./pages/Landing.jsx";
 import PageEditor from "./pages/PageEditor.jsx";
+import PagePreview from "./pages/PagePreview.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
 
@@ -126,6 +127,7 @@ function App() {
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
   else if (parts[0] === "platform") page = <Platform />;
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
+  else if (parts[0] === "preview" && parts[1]) page = <PagePreview key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "admin" && parts[1] === "page") page = <PageEditor />;
   else if (parts[0] === "admin" && parts[1] === "data") page = <DataHub key={parts[2] || "list"} webinarId={parts[2]} />;
   else if (parts[0] === "admin" && parts[1] === "settings") page = <OrgSettings />;
@@ -136,7 +138,7 @@ function App() {
 
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [hash]);
-  if (parts[0] === "e" && parts[1] && !loading) return page;
+  if ((parts[0] === "e" || parts[0] === "preview") && parts[1] && !loading) return page;
   return (
     <div className="shell">
       <Sidebar hash={hash} open={menu} onClose={() => setMenu(false)} />

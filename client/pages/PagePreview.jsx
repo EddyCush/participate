@@ -1,0 +1,86 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api.js";
+import { useAuth } from "../auth.jsx";
+import Login from "./Login.jsx";
+import PageView from "./PageView.jsx";
+import { reorderBlocks, removeBlock, removeChild, totalBlocks, usePageSync } from "./pageOps.js";
+
+/** Live preview in its own tab. Drag and remove here, and the editor tab follows (and the other way round). */
+export default function PagePreview({ id }) {
+  const { user, can, loading, isPlatform } = useAuth();
+  const [ev, setEv] = useState(null);
+  const [pg, setPg] = useState(null);
+  const [error, setError] = useState("");
+  const [phone, setPhone] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [linked, setLinked] = useState(false);
+  const changed = useRef(false);
+  const pgRef = useRef(null);
+  pgRef.current = pg;
+
+  const send = usePageSync(id, {
+    onState: (page) => { setPg(page); setLinked(true); setSaved(false); },
+    onSaved: () => setSaved(true),
+  });
+
+  useEffect(() => {
+    if (!user) return;
+    api(`/api/events/${id}`).then((d) => { setEv(d); setPg((p) => p || d.page); }).catch((e) => setError(e.message));
+  }, [id, user]);
+  // Ask any open editor tab for its latest (possibly unsaved) version of the page.
+  useEffect(() => { if (ev) send("hello"); }, [ev, send]);
+  useEffect(() => { if (changed.current && pg) { changed.current = false; send("state", { page: pg }); } }, [pg, send]);
+
+  const apply = useCallback((blocks) => {
+    const cur = pgRef.current;
+    if (totalBlocks(blocks) < totalBlocks(cur.blocks)) setHistory((h) => [...h.slice(-19), cur.blocks]);
+    changed.current = true;
+    setSaved(false);
+    setPg({ ...cur, blocks });
+  }, []);
+  const undo = () => { const last = history[history.length - 1]; if (!last) return; setHistory(history.slice(0, -1)); changed.current = true; setSaved(false); setPg({ ...pg, blocks: last }); };
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/events/${id}`, { method: "PATCH", body: { page: pg } });
+      setSaved(true);
+      send("saved");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) return <main className="landing-main"><p className="muted">Loading…</p></main>;
+  if (!user) return <main className="landing-main"><Login next={`#/preview/${id}`} /></main>;
+  if (!isPlatform && !can("events.manage")) return <main className="landing-main"><p className="error">You don't have permission to edit this page.</p></main>;
+  if (error && !ev) return <main className="landing-main"><p className="error">{error}</p></main>;
+  if (!ev || !pg) return <main className="landing-main"><p className="muted">Loading…</p></main>;
+
+  return (
+    <div className="preview-tab">
+      <div className="preview-bar sticky">
+        <span>Live preview · drag <b>⠿</b> to move, <b>✕</b> to remove{linked ? " · linked to the editor" : ""}</span>
+        <span className="btns">
+          {error && <span className="error">{error}</span>}
+          {history.length > 0 && <button type="button" className="btn small ghost" onClick={undo}>Undo</button>}
+          <button type="button" className={`btn small ${phone ? "ghost" : ""}`} onClick={() => setPhone(false)}>Desktop</button>
+          <button type="button" className={`btn small ${phone ? "" : "ghost"}`} onClick={() => setPhone(true)}>Phone</button>
+          <button type="button" className="btn small" disabled={busy} onClick={save}>{busy ? "Saving…" : saved ? "Saved ✓" : "Save"}</button>
+        </span>
+      </div>
+      <div className={`preview-frame ${phone ? "phone" : ""}`}>
+        <PageView ev={ev} page={pg} preview
+          onReorder={(from, before) => apply(reorderBlocks(pg.blocks, from, before))}
+          onRemove={(i) => apply(removeBlock(pg.blocks, i))}
+          onRemoveChild={(i, ci) => apply(removeChild(pg.blocks, i, ci))}
+          right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} />
+      </div>
+    </div>
+  );
+}
