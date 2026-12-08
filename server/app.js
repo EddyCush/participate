@@ -181,7 +181,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const isTeamReg = (r, w, te = teamEmails(w.orgId)) => te.has(r.email) || (r.userId && db.users.some((u) => u.id === r.userId && u.role !== "attendee"));
   const orgRegs = (w) => { const te = teamEmails(w.orgId); return db.registrations.filter((r) => r.webinarId === w.id && !isTeamReg(r, w, te)); };
   const regCount = (w) => orgRegs(w).length;
-  /** Standard questions every event has. First name, last name and email are always collected, so they're core. */
+  /** Standard questions every event has. First name, last name and email map onto the registrant itself (core); a form only asks them if its creator adds them. */
   const SYSTEM_QUESTIONS = [["firstname", "First Name", 1], ["lastname", "Last Name", 1], ["job", "Job"], ["company", "Company"], ["country", "Country"], ["email", "Email Address", 1], ["county", "County"], ["state", "State"], ["postcode", "Post Code"], ["address1", "Address 1"], ["address2", "Address 2"], ["address3", "Address 3"], ["website", "Website"], ["city", "City"], ["title", "Title"], ["phone1", "Phone 1"], ["phone2", "Phone 2"]]
     .map(([k, label, core]) => ({ id: `sys-${k}`, label, type: "text", options: [], required: false, system: true, core: !!core }));
   /** The standard questions for an event, with any edits the organiser has made. */
@@ -196,11 +196,12 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (!form) return (w.regFields || []).map((f) => ({ ...f, type: "text", options: [] }));
     return formIds(ev, form).map((id) => {
       const sq = sysById(id, ev);
-      if (sq) return sq.core ? null : { id: sq.id, label: sq.label, required: !!sq.required || (form.required || []).includes(id), type: sq.type, options: sq.options || [], system: true };
+      if (sq) return { id: sq.id, label: sq.label, required: id === "sys-email" || !!sq.required || (form.required || []).includes(id), type: sq.type, options: sq.options || [], system: true, core: !!sq.core };
       const q = (ev.questions || []).find((x) => x.id === id);
       return q ? { id: q.id, label: q.label, required: !!q.required || (form.required || []).includes(id), type: q.type, options: q.options || [] } : null;
     }).filter(Boolean);
   };
+  const formDriven = (w) => !!(w.formId && w.eventId && (eventOf(w.eventId)?.forms || []).some((f) => f.id === w.formId));
   /** The steps of a registration form: each page with the ids of its questions (a question appears once, on its first page). */
   const regPagesOf = (w) => {
     const ev = w.eventId ? eventOf(w.eventId) : null;
@@ -389,7 +390,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     }
     if (b.pages !== undefined) {
       if (!Array.isArray(b.pages) || b.pages.length > 40) throw new HttpError(400, "An event can have up to 40 pages");
-      const known = new Set([...(ev.questions || []).map((q) => q.id), ...SYSTEM_QUESTIONS.filter((q) => !q.core).map((q) => q.id)]);
+      const known = new Set([...(ev.questions || []).map((q) => q.id), ...SYSTEM_QUESTIONS.map((q) => q.id)]);
       const seen = new Set();
       ev.pages = b.pages.map((p) => {
         const name = clip(p?.name, 80);
@@ -958,8 +959,18 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         ({ email } = req.user);
       } else {
         if (!orgSettings(w.orgId).allowGuestRegistration) throw new HttpError(403, "Please sign in or create an account to register");
-        person = checkPerson(b);
-        email = checkEmail(b.email);
+        if (formDriven(w)) {
+          // The form decides what is asked. Name and email come from its questions when it asks them.
+          const a = b.answers || {};
+          const em = clip(a["sys-email"] ?? b.email, 120);
+          if (!em) throw new HttpError(400, "This form has no Email Address question, so guests can't register with it");
+          email = checkEmail(em);
+          const firstName = clip(a["sys-firstname"] ?? b.firstName, 40), lastName = clip(a["sys-lastname"] ?? b.lastName, 40);
+          person = { firstName, lastName, name: [firstName, lastName].filter(Boolean).join(" ") || email.split("@")[0] };
+        } else {
+          person = checkPerson(b);
+          email = checkEmail(b.email);
+        }
       }
       if (req.user && (isPlatformRole(req.user.role) || (req.user.orgId === w.orgId && req.user.role !== "attendee"))) return send(res, 200, { token: "", staff: true, name: req.user.name }); // team accounts don't register
       let reg = db.registrations.find((r) => r.webinarId === w.id && r.email === email);
@@ -968,8 +979,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (w.maxAttendees && regCount(w) >= w.maxAttendees) throw new HttpError(400, "This webinar is full");
         const answers = {};
         for (const f of fieldsOf(w)) {
+          if (f.core && req.user) continue; // signed-in people are already known
           const v = answerFor(f, b.answers?.[f.id]);
-          if (v) answers[f.id] = v;
+          if (v && !f.core) answers[f.id] = v;
         }
         reg = { id: randomUUID(), webinarId: w.id, ...person, email, answers, token: randomBytes(18).toString("hex"), at: new Date().toISOString() };
         db.registrations.push(reg);
@@ -1153,7 +1165,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           const w = byId.get(r.webinarId);
           return { id: r.id, canEdit: canManage(req.user, w), name: r.name, firstName: r.firstName ?? splitName(r.name).firstName, lastName: r.lastName ?? splitName(r.name).lastName, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
         }).sort((a, b) => new Date(b.at) - new Date(a.at));
-        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: fieldsOf(w) })) });
+        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: fieldsOf(w).filter((f) => !f.core) })) });
       }
 
       // Edit one registration record (all of its data).
@@ -1173,6 +1185,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (b.answers !== undefined) {
           const answers = {};
           for (const f of fieldsOf(w)) {
+            if (f.core) continue;
             const v = answerFor(f, b.answers?.[f.id]);
             if (v) answers[f.id] = v;
           }
@@ -1253,7 +1266,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const w = getWebinar(p[1]);
         if (!canSee(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");
         need(req.user, "registrants.view", w.orgId);
-        const fields = fieldsOf(w);
+        const fields = fieldsOf(w).filter((f) => !f.core);
         const rows = orgRegs(w).map(({ name, firstName, lastName, email, at, answers }) => ({ name, firstName: firstName ?? splitName(name).firstName, lastName: lastName ?? splitName(name).lastName, email, at, answers: answers || {} }));
         if (!p[2]) return send(res, 200, rows);
         // Prefix cells starting with = + - @ to avoid spreadsheet formula injection.

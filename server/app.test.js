@@ -661,10 +661,10 @@ test("standard system questions can be put on a form", async () => {
   assert.deepEqual(forms[0].questionIds, ["sys-job", "sys-company", "sys-firstname"]);
   const w = (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "S", startsAt: "2030-01-01T10:00:00Z", eventId: ev.id, formId: forms[0].id } })).json;
   const f = (await host.c.call(`/api/webinars/${w.id}`)).json.regFields;
-  assert.deepEqual(f.map((x) => x.label), ["Job", "Company"]);
-  const reg = (a) => newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { firstName: "A", lastName: "B", email: "s@x.com", answers: a } });
+  assert.deepEqual(f.map((x) => x.label), ["Job", "Company", "First Name"]);
+  const reg = (a) => newClient().call(`/api/webinars/${w.id}/register`, { method: "POST", body: { answers: a } });
+  assert.equal((await reg({ "sys-job": "Dev" })).status, 400); // no Email Address question on this form
   assert.equal((await reg({})).status, 400);
-  assert.equal((await reg({ "sys-job": "Dev" })).status, 200);
 });
 
 test("standard questions can be edited per event", async () => {
@@ -740,7 +740,7 @@ test("forms are built from pages of questions, in any order, and shown page by p
   const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Paged" } })).json;
   const qs = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { questions: [{ label: "Diet", type: "text" }] } })).json.questions;
   const pages = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { pages: [
-    { name: "About you", questionIds: ["sys-job", "sys-company", "sys-firstname"] },
+    { name: "About you", questionIds: ["sys-job", "sys-company"] },
     { name: "Extras", questionIds: [qs[0].id, "sys-job", "sys-bogus"] },
   ] } })).json.pages;
   assert.deepEqual(pages[0].questionIds, ["sys-job", "sys-company"]);
@@ -757,4 +757,26 @@ test("forms are built from pages of questions, in any order, and shown page by p
   // removing a page drops it from forms; removing a question drops it from pages
   const kept = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { pages: [{ id: a, name: "About you", questionIds: ["sys-job"] }] } })).json;
   assert.deepEqual(kept.forms[0].pageIds, [a]);
+});
+
+test("a form only asks what its creator added: no automatic name or email", async () => {
+  const host = await makeUser("host", "Auto");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "NoAuto" } })).json;
+  const pages = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { pages: [{ name: "Who", questionIds: ["sys-email", "sys-firstname", "sys-job"] }] } })).json.pages;
+  const forms = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { forms: [{ name: "F", pageIds: [pages[0].id] }, { name: "Bare", pageIds: [] }] } })).json.forms;
+  const mk = async (formId) => (await host.c.call("/api/admin/webinars", { method: "POST", body: { title: "T", startsAt: "2030-01-01T10:00:00Z", eventId: ev.id, formId } })).json;
+  const w = await mk(forms[0].id), bare = await mk(forms[1].id);
+  const pub = (await host.c.call(`/api/webinars/${w.id}`)).json;
+  assert.deepEqual(pub.regFields.map((f) => f.label), ["Email Address", "First Name", "Job"]);
+  assert.deepEqual((await host.c.call(`/api/webinars/${bare.id}`)).json.regFields, []);
+  const reg = (id, a) => newClient().call(`/api/webinars/${id}/register`, { method: "POST", body: { answers: a } });
+  assert.equal((await reg(w.id, { "sys-firstname": "Ann" })).status, 400);
+  assert.equal((await reg(w.id, { "sys-email": "not-an-email" })).status, 400);
+  assert.equal((await reg(w.id, { "sys-email": "ann@x.com", "sys-firstname": "Ann", "sys-job": "Dev" })).status, 200);
+  const rows = (await host.c.call("/api/admin/registrations")).json.rows.filter((r) => r.webinarId === w.id);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].firstName, "Ann");
+  assert.equal(rows[0].email, "ann@x.com");
+  assert.equal(rows[0].answers["sys-job"], "Dev");
+  assert.equal(Object.keys(rows[0].answers).length, 1);
 });

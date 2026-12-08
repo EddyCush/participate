@@ -83,7 +83,7 @@ export default function Questions() {
               <label className="check"><input type="checkbox" checked={!!draft.required} onChange={(e) => set({ required: e.target.checked })} /> Required</label>
             </>
           )}
-          {core && <p className="hint">This is always asked on every registration, so only its wording can change.</p>}
+          {core && <p className="hint">This fills in the registrant's own details, so only its wording can change.</p>}
           {draft.system && <p className="hint">Standard question: it can be edited but not removed.</p>}
           {error && <p className="error">{error}</p>}
           {!draft.system && !draft.isNew && <div className="btns"><button type="button" className="btn small ghost" disabled={busy} onClick={removeDraft}>Remove question</button></div>}
@@ -111,7 +111,7 @@ export default function Questions() {
             <button type="button" className="q-head" onClick={() => openItem(x)}>
               <span className="q-ico"><Icon name={x.system ? "lock" : "ask"} size={17} /></span>
               <span className="q-name">{x.label}</span>
-              <span className="q-meta">{x.system && x.core ? "Always asked" : `${typeName(x.type)}${x.required ? " · Required" : ""}`}</span>
+              <span className="q-meta">{x.system && x.core ? "Registrant detail" : `${typeName(x.type)}${x.required ? " · Required" : ""}`}</span>
             </button>
           </div>
         ))}

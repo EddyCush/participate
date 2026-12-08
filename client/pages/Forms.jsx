@@ -26,7 +26,7 @@ export default function Forms() {
   const pages = ev.pages || [];
   const pageById = new Map(pages.map((p) => [p.id, p]));
   const qById = new Map([...(ev.systemQuestions || []), ...(ev.questions || [])].map((q) => [q.id, q]));
-  const core = (ev.systemQuestions || []).filter((q) => q.core);
+  const hasEmail = (f) => f.pageIds.some((id) => (pageById.get(id)?.questionIds || []).includes("sys-email"));
   const edit = (key, patch) => { setSaved(false); setList(list.map((f) => (f.key === key ? { ...f, ...patch } : f))); };
   const add = () => { const key = `new${Date.now()}`; setSaved(false); setList([...list, { key, name: "", description: "", pageIds: [], required: [] }]); setOpenKey(key); };
 
@@ -61,7 +61,7 @@ export default function Forms() {
                 <div className="q-edit">
                   <label>Form name<input value={f.name} maxLength={80} placeholder="e.g. Standard registration" onChange={(e) => edit(f.key, { name: e.target.value })} /></label>
                   <label>Description (optional)<input value={f.description || ""} maxLength={300} onChange={(e) => edit(f.key, { description: e.target.value })} /></label>
-                  <p className="hint">Always asked, on the first page: {core.map((q) => q.label).join(", ")}.</p>
+                  {!hasEmail(f) && <p className="hint">This form has no Email Address question. Signed-in people can still register, but guests can't. Add Email Address to one of its pages if guests should register.</p>}
                   {f.pageIds.length === 0 && <p className="muted">No pages yet. Add one below.</p>}
                   {f.pageIds.map((pid, i) => {
                     const p = pageById.get(pid);

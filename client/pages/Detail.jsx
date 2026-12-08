@@ -20,16 +20,20 @@ export default function Detail({ id }) {
   const [answers, setAnswers] = useState({});
   const setA = (id, v) => setAnswers({ ...answers, [id]: v });
   const [step, setStep] = useState(0);
+  const formDriven = !!w?.formId;
   const fieldEl = (f) => (
     <label key={f.id}>{f.label}{f.required ? "" : " (optional)"}
-      {f.type === "choice" ? <select value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required}><option value="">Choose…</option>{(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
+      {f.id === "sys-email" ? <input type="email" value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required maxLength={120} autoComplete="email" />
+        : f.type === "choice" ? <select value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required}><option value="">Choose…</option>{(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
         : f.type === "longtext" ? <textarea rows={3} value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required} maxLength={300} />
         : <input value={answers[f.id] || ""} onChange={(e) => setA(f.id, e.target.value)} required={f.required} maxLength={300} />}
     </label>
   );
   // A form built from pages is shown one page at a time; otherwise all questions sit on one page.
-  const steps = w?.regPages?.length ? w.regPages : null;
-  const byId = new Map((w?.regFields || []).map((f) => [f.id, f]));
+  const fields = (w?.regFields || []).filter((f) => !(user && f.core)); // signed-in people are already known
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  const pagesLeft = (w?.regPages || []).map((p) => ({ ...p, fieldIds: p.fieldIds.filter((id) => byId.has(id)) })).filter((p) => p.fieldIds.length > 0);
+  const steps = pagesLeft.length ? pagesLeft : null;
   const last = !steps || step >= steps.length - 1;
   const extra = steps ? (
     <>
@@ -38,8 +42,9 @@ export default function Detail({ id }) {
       {steps[step].fieldIds.map((fid) => byId.get(fid)).filter(Boolean).map(fieldEl)}
       {steps.length > 1 && <p className="hint">Page {step + 1} of {steps.length}</p>}
     </>
-  ) : (w?.regFields || []).map(fieldEl);
+  ) : fields.map(fieldEl);
   const first = !steps || step === 0;
+  const showPerson = first && !formDriven;
   const nav = (
     <div className="btns">
       {steps && step > 0 && <button type="button" className="btn ghost" onClick={() => setStep(step - 1)}>← Back</button>}
@@ -53,7 +58,7 @@ export default function Detail({ id }) {
     setBusy(true);
     setError("");
     try {
-      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user ? { answers } : { firstName, lastName, email, answers } });
+      const r = await api(`/api/webinars/${id}/register`, { method: "POST", body: user || formDriven ? { answers } : { firstName, lastName, email, answers } });
       if (r.token) storage.set(`attendee:${id}`, r.token);
       setRegistered(true);
     } catch (err) {
@@ -105,7 +110,7 @@ export default function Detail({ id }) {
       ) : (orgs.find((o) => o.id === w.orgId)?.allowGuestRegistration ?? true) ? (
         <form className="form" onSubmit={submit}>
           <h2>Register</h2>
-          {first && <>
+          {showPerson && <>
           <label>First name<input value={firstName} onChange={(e) => setFirstName(e.target.value)} required maxLength={40} autoComplete="given-name" /></label>
           <label>Last name<input value={lastName} onChange={(e) => setLastName(e.target.value)} required maxLength={40} autoComplete="family-name" /></label>
           <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={120} autoComplete="email" /></label>

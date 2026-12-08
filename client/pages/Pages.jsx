@@ -27,7 +27,7 @@ export default function Pages() {
 
   const pages = ev.pages || [];
   const byName = (a, b) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base", numeric: true });
-  const allQ = [...(ev.systemQuestions || []).filter((x) => !x.core), ...(ev.questions || [])].sort((a, b) => a.label.localeCompare(b.label, "en-GB", { sensitivity: "base" }));
+  const allQ = [...(ev.systemQuestions || []), ...(ev.questions || [])].sort((a, b) => a.label.localeCompare(b.label, "en-GB", { sensitivity: "base" }));
   const qById = new Map(allQ.map((x) => [x.id, x]));
   const open = (p) => { setDraft({ ...p }); setOrig(JSON.stringify(p)); setSaved(false); setError(""); };
   const add = () => open({ key: `new${++n}`, isNew: true, name: "", description: "", questionIds: [] });
@@ -88,7 +88,7 @@ export default function Pages() {
               {free.map((x) => <option key={x.id} value={x.id}>{x.label}{x.system ? " (standard)" : ""}</option>)}
             </select></label>
           )}
-          <p className="hint">Questions are made on the <a href="#/admin/questions">Questions</a> page. First name, last name and email are always asked on the first page of a form.</p>
+          <p className="hint">Questions are made on the <a href="#/admin/questions">Questions</a> page.</p>
           {error && <p className="error">{error}</p>}
           {!draft.isNew && <div className="btns"><button type="button" className="btn small ghost" disabled={busy} onClick={remove}>Delete page{usedBy(draft.id) ? ` (used on ${usedBy(draft.id)} form${usedBy(draft.id) === 1 ? "" : "s"})` : ""}</button></div>}
         </div>
