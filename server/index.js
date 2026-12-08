@@ -23,7 +23,7 @@ const publicUrl = env.PUBLIC_URL || `http://localhost:${port}`;
 if (mailer && !env.PUBLIC_URL) console.warn("PUBLIC_URL is not set: email links will point at localhost.");
 
 const store = new Store(env.DATA_FILE || join(root, "data", "db.json"));
-const server = createApp({ store, adminToken, staticDir: join(root, "dist"), mailer, livekit, publicUrl });
+const server = createApp({ store, adminToken, staticDir: join(root, "dist"), mailer, livekit, publicUrl, uploadDir: join(dirname(env.DATA_FILE || join(root, "data", "db.json")), "uploads") });
 
 if (mailer) setInterval(() => server.sendDueReminders(), 60_000).unref();
 

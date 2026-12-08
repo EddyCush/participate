@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ImageInput from "./ImageInput.jsx";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 
@@ -78,8 +79,8 @@ export default function WebinarForm({ initial, eventId = null, events = [], onSa
             <button type="button" className="link" onClick={() => setF({ ...f, accent: "" })}>Use default</button>
           </div>
         </div>
-        <label>Cover image link (https)<input value={f.coverUrl} onChange={set("coverUrl")} placeholder="https://…/banner.jpg" maxLength={500} /></label>
-        {f.coverUrl.startsWith("https://") && <img className="cover-preview" src={f.coverUrl} alt="Cover preview" referrerPolicy="no-referrer" />}
+        <div><span className="lbl">Cover image</span><ImageInput value={f.coverUrl} onChange={(v) => setF({ ...f, coverUrl: v })} /></div>
+        
         <label>Welcome message in the room<input value={f.welcomeMessage} onChange={set("welcomeMessage")} maxLength={300} placeholder="Welcome! Questions go in the Q&A tab." /></label>
       </fieldset>
 

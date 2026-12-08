@@ -486,3 +486,10 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .q-meta { color: var(--muted); font-size: .8rem; }
 .q-edit { display: grid; gap: 10px; padding: 4px 14px 14px; }
 .q-save { margin-top: 16px; position: sticky; bottom: 12px; }
+
+/* Image upload fields */
+.img-input { display: grid; gap: 6px; }
+.img-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.img-row input:not([hidden]) { flex: 1 1 200px; min-width: 0; }
+.img-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.lbl { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }

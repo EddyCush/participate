@@ -3,7 +3,7 @@ import { fmtDate } from "../api.js";
 import { eventDates } from "./Events.jsx";
 import { StatusBadge } from "./Home.jsx";
 
-const safe = (u) => (/^https:\/\//i.test(u || "") ? u : "");
+const safe = (u) => (/^https:\/\//i.test(u || "") || /^\/uploads\/[\w.-]+$/.test(u || "") ? u : "");
 
 /** Small, safe formatting: blank line = new paragraph, "- " = bullet, **bold**, *italic*, [label](https://link). */
 function inline(text) {

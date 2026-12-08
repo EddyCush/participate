@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { signLiveKitToken } from "./livekit.js";
@@ -35,7 +35,16 @@ function safeEqual(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export function createApp({ store, adminToken, staticDir, mailer = null, livekit = null, publicUrl = "" }) {
+const UPLOAD_URL = /^\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
+const IMAGE_TYPES = [["png", [0x89, 0x50, 0x4e, 0x47], "image/png"], ["jpg", [0xff, 0xd8, 0xff], "image/jpeg"], ["gif", [0x47, 0x49, 0x46, 0x38], "image/gif"]];
+const UPLOAD_MIME = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+const sniffImage = (b) => {
+  for (const [ext, magic] of IMAGE_TYPES) if (magic.every((x, i) => b[i] === x)) return ext;
+  if (b.length > 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "webp";
+  return null;
+};
+
+export function createApp({ store, adminToken, staticDir, mailer = null, livekit = null, publicUrl = "", uploadDir = "" }) {
   const db = store.data;
   db.users ||= [];
   db.sessions ||= [];
@@ -243,7 +252,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const rid = (v) => (/^[\w-]{1,24}$/.test(String(v || "")) ? String(v) : randomBytes(4).toString("hex"));
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   const cleanPage = (pg) => {
-    const link = (v, label) => { const u = clip(v, 500); if (!u) return ""; if (!/^https:\/\//i.test(u)) throw new HttpError(400, `${label} must start with https://`); return u; };
+    const link = (v, label) => { const u = clip(v, 500); if (!u) return ""; if (UPLOAD_URL.test(u)) return u; if (!/^https:\/\//i.test(u)) throw new HttpError(400, `${label} must start with https://`); return u; };
     const arr = (v, max, label) => { if (v === undefined || v === null) return []; if (!Array.isArray(v) || v.length > max) throw new HttpError(400, `${label}: up to ${max} items`); return v; };
     const need = (v, msg) => { if (!v) throw new HttpError(400, msg); return v; };
     const accent = clip(pg.accent, 7);
@@ -369,6 +378,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const httpsLink = (v, label) => {
     const s = clip(v, 500);
     if (!s) return "";
+    if (UPLOAD_URL.test(s)) return s;
     try {
       const u = new URL(s);
       if (u.protocol !== "https:") throw 0;
@@ -624,6 +634,26 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (req.user?.orgId && orgOf(req.user.orgId)?.disabled) req.user = null;
     // CSRF: cookie-authenticated writes must carry a header a cross-site form cannot send.
     if (m !== "GET" && req.user && req.headers["x-requested-with"] !== "webinar") throw new HttpError(403, "Missing request header");
+
+    // Image uploads: raw image bytes in, a /uploads/... address out. PNG, JPG, WebP and GIF up to 5 MB.
+    if (m === "POST" && path === "/api/uploads") {
+      if (!req.user) throw new HttpError(401, "Please sign in");
+      if (!uploadDir) throw new HttpError(503, "Uploads aren't available on this server");
+      const orgId = isPlatformRole(req.user.role) ? ctxOrg(req) : req.user.orgId;
+      if (!(isPlatformRole(req.user.role) ? hasPlat(req.user, "platform.view_all") : has(req.user, "events.manage", orgId) || has(req.user, "webinars.create", orgId))) throw new HttpError(403, "You don't have permission to upload images");
+      const buf = await new Promise((resolve, reject) => {
+        const chunks = []; let size = 0;
+        req.on("data", (c) => { size += c.length; if (size > 5_000_000) { reject(new HttpError(413, "Images can be up to 5 MB")); req.destroy(); } else chunks.push(c); });
+        req.on("end", () => resolve(Buffer.concat(chunks)));
+        req.on("error", reject);
+      });
+      const ext = sniffImage(buf);
+      if (!ext) throw new HttpError(400, "Please choose a PNG, JPG, WebP or GIF image");
+      await mkdir(uploadDir, { recursive: true });
+      const name = `${randomUUID()}.${ext}`;
+      await writeFile(join(uploadDir, name), buf);
+      return send(res, 201, { url: `/uploads/${name}` });
+    }
 
     // ----- auth -----
     if (m === "GET" && path === "/api/auth/me") {
@@ -1239,6 +1269,15 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     try {
       const url = new URL(req.url, "http://localhost");
       if (url.pathname.startsWith("/api/")) await handleApi(req, res, url);
+      else if (url.pathname.startsWith("/uploads/")) {
+        const name = url.pathname.slice(1 + "uploads/".length);
+        if (!uploadDir || !UPLOAD_URL.test(`/uploads/${name}`)) return send(res, 404, "Not found");
+        try {
+          const buf = await readFile(join(uploadDir, name));
+          res.writeHead(200, { "Content-Type": UPLOAD_MIME[extname(name).slice(1)], "Cache-Control": "public, max-age=31536000, immutable" });
+          res.end(buf);
+        } catch { send(res, 404, "Not found"); }
+      }
       else await handleStatic(req, res, url);
     } catch (e) {
       if (res.headersSent) return res.end();

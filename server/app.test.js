@@ -5,6 +5,8 @@ import { Store } from "./store.js";
 import { createApp } from "./app.js";
 import { signLiveKitToken } from "./livekit.js";
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 const SETUP = "setup-token";
 const PW = "correct horse battery";
 
@@ -33,7 +35,7 @@ const newClient = () => new Client(base);
 
 before(async () => {
   store = new Store(null);
-  server = createApp({ store, adminToken: SETUP });
+  server = createApp({ store, adminToken: SETUP, uploadDir: join(tmpdir(), `up-${Date.now()}`) });
   await new Promise((r) => server.listen(0, r));
   base = `http://localhost:${server.address().port}`;
   admin = newClient();
@@ -673,4 +675,24 @@ test("standard questions can be edited per event", async () => {
   assert.equal(job.label, "Role");
   assert.equal(job.type, "choice");
   assert.equal(r.systemQuestions.find((q) => q.id === "sys-company").label, "Company");
+});
+
+test("image uploads: only images, signed-in staff, served back and usable on the page", async () => {
+  const host = await makeUser("host", "Upl");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const up = (c, body) => fetch(base + "/api/uploads", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Requested-With": "webinar", Cookie: c.cookie }, body });
+  assert.equal((await up(newClient(), png)).status, 401);
+  assert.equal((await up(host.c, Buffer.from("<svg onload=alert(1)>"))).status, 400);
+  const ok = await up(host.c, png);
+  assert.equal(ok.status, 201);
+  const { url } = await ok.json();
+  assert.match(url, /^\/uploads\/[\w-]+\.png$/);
+  const got = await fetch(base + url);
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get("content-type"), "image/png");
+  assert.equal((await fetch(base + "/uploads/..%2Fdb.json")).status, 404);
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Up" } })).json;
+  const r = await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { heroUrl: url, blocks: [{ type: "image", url, caption: "" }] } } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.page.heroUrl, url);
 });
