@@ -184,7 +184,13 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const publicEvent = (e) => ({
     id: e.id, orgId: e.orgId, orgName: orgOf(e.orgId)?.name || "", orgSlug: orgOf(e.orgId)?.slug || "",
     name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
+    page: publicPage(e),
   });
+  /** The editable landing page for an event, with defaults filled in. */
+  const publicPage = (e) => {
+    const p = e.page || {};
+    return { headline: p.headline || "", intro: p.intro || "", heroUrl: p.heroUrl || "", accent: p.accent || "", sections: p.sections || [], menu: p.menu || [] };
+  };
   const day = (v, label) => {
     const s = clip(v, 10);
     if (!s) return "";
@@ -200,6 +206,32 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (b.description !== undefined) ev.description = clip(b.description, 2000);
     if (b.startsOn !== undefined) ev.startsOn = day(b.startsOn, "Start date");
     if (b.endsOn !== undefined) ev.endsOn = day(b.endsOn, "End date");
+    if (b.page !== undefined) {
+      const pg = b.page || {};
+      const link = (v, label) => { const u = clip(v, 500); if (!u) return ""; if (!/^https:\/\//i.test(u)) throw new HttpError(400, `${label} must start with https://`); return u; };
+      const accent = clip(pg.accent, 7);
+      if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) throw new HttpError(400, "Accent colour must look like #8b7cff");
+      if (!Array.isArray(pg.sections || []) || (pg.sections || []).length > 8) throw new HttpError(400, "You can add up to 8 sections");
+      if (!Array.isArray(pg.menu || []) || (pg.menu || []).length > 6) throw new HttpError(400, "You can add up to 6 menu links");
+      ev.page = {
+        headline: clip(pg.headline, 120),
+        intro: clip(pg.intro, 2000),
+        heroUrl: link(pg.heroUrl, "Banner image"),
+        accent: accent.toLowerCase(),
+        sections: (pg.sections || []).map((x) => {
+          const title = clip(x?.title, 80);
+          if (!title) throw new HttpError(400, "Every section needs a title");
+          return { id: /^[\w-]{1,24}$/.test(String(x?.id || "")) ? String(x.id) : randomBytes(4).toString("hex"), title, body: clip(x?.body, 4000), imageUrl: link(x?.imageUrl, "Section image") };
+        }),
+        menu: (pg.menu || []).map((x) => {
+          const label = clip(x?.label, 30);
+          if (!label) throw new HttpError(400, "Every menu link needs a label");
+          const url = link(x?.url, "Menu link");
+          if (!url) throw new HttpError(400, "Every menu link needs an address");
+          return { id: /^[\w-]{1,24}$/.test(String(x?.id || "")) ? String(x.id) : randomBytes(4).toString("hex"), label, url };
+        }),
+      };
+    }
     if (ev.startsOn && ev.endsOn && ev.endsOn < ev.startsOn) throw new HttpError(400, "The end date can't be before the start date");
   };
   /** A webinar may sit inside an event of its own organisation (or none). */
@@ -818,6 +850,19 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       store.save();
       broadcast(w.id, "question", q);
       return send(res, 200, q);
+    }
+
+    // Where a signed-in registrant should land: the event they registered for most recently, else their organisation's latest event.
+    if (m === "GET" && path === "/api/me/landing") {
+      if (!req.user) return send(res, 200, { eventId: null });
+      const regs = db.registrations.filter((r) => r.userId === req.user.id || r.email === req.user.email).sort((a, b) => new Date(b.at) - new Date(a.at));
+      for (const r of regs) {
+        const w = db.webinars.find((x) => x.id === r.webinarId);
+        const ev = w?.eventId && eventOf(w.eventId);
+        if (ev && !orgOf(ev.orgId)?.disabled) return send(res, 200, { eventId: ev.id });
+      }
+      const mine = req.user.orgId ? db.events.filter((e) => e.orgId === req.user.orgId).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] : null;
+      return send(res, 200, { eventId: mine?.id || null });
     }
 
     // ----- events (layer 3): groups of webinars inside an organisation -----

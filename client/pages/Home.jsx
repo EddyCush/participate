@@ -7,7 +7,15 @@ export const StatusBadge = ({ status }) => <span className={`badge ${status}`}>{
 
 /** Platform staff get an overview of every organisation; everyone else sees the public webinar list. */
 export default function Home({ orgSlug }) {
-  const { isPlatform } = useAuth();
+  const { isPlatform, user, can } = useAuth();
+  const registrant = !!user && !isPlatform && !orgSlug && !can("webinars.create") && !can("webinars.manage_own") && !can("webinars.manage_all") && !can("events.manage");
+  const [checked, setChecked] = useState(!registrant);
+  // Registrants who sign in land on their event's page, with its menu bar across the top.
+  useEffect(() => {
+    if (!registrant) return;
+    api("/api/me/landing").then((r) => { if (r.eventId) location.replace(`#/e/${r.eventId}`); else setChecked(true); }).catch(() => setChecked(true));
+  }, [registrant]);
+  if (!checked) return <p className="muted">Loading…</p>;
   return isPlatform && !orgSlug ? <PlatformHome /> : <PublicHome orgSlug={orgSlug} />;
 }
 

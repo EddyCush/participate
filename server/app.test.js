@@ -565,3 +565,18 @@ test("a registration record can be edited", async () => {
   assert.equal(after.answers[w.regFields[0].id], "Chef");
   assert.equal((await newClient().call(`/api/admin/registrations/${row.id}`, { method: "PATCH", body: {} })).status, 401);
 });
+
+test("event landing page content and registrant landing", async () => {
+  const ev = (await oa.call("/api/admin/events", { method: "POST", body: { name: "Landing event" } })).json;
+  const bad = await oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { menu: [{ label: "X", url: "http://insecure.example" }] } } });
+  assert.equal(bad.status, 400);
+  const ok = await oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { headline: "Welcome", intro: "Hi", sections: [{ title: "Venue", body: "Here" }], menu: [{ label: "Help", url: "https://example.com" }] } } });
+  assert.equal(ok.status, 200, ok.text);
+  const pub = await newClient().call(`/api/events/${ev.id}`);
+  assert.equal(pub.json.page.headline, "Welcome");
+  assert.equal(pub.json.page.sections[0].title, "Venue");
+  assert.ok(pub.json.page.sections[0].id);
+  const att = await makeUser("attendee", "Reg");
+  const land = await att.c.call("/api/me/landing");
+  assert.equal(land.status, 200);
+});

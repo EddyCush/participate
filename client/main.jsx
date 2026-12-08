@@ -11,7 +11,8 @@ import Users from "./pages/Users.jsx";
 import Platform from "./pages/Platform.jsx";
 import OrgSettings from "./pages/OrgSettings.jsx";
 import DataHub from "./pages/DataHub.jsx";
-import { PublicEvent } from "./pages/Events.jsx";
+import Landing from "./pages/Landing.jsx";
+import PageEditor from "./pages/PageEditor.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
 
@@ -84,7 +85,7 @@ function Sidebar({ hash, open, onClose }) {
                   <NavItem to={`#/admin/e/${activeEventObj.id}`} icon="bld" hash={hash} match={(p) => p === `/admin/e/${activeEventObj.id}`}>{activeEventObj.name}</NavItem>
                   <div className="nav-sub">
                     <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
-                    <NavItem to={`#/e/${activeEventObj.id}`} icon="globe" hash={hash} match={(p) => p === `/e/${activeEventObj.id}`}>Public Page</NavItem>
+                    <NavItem to="#/admin/page" icon="globe" hash={hash}>Public Page</NavItem>
                     {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
                   </div>
                 </div>
@@ -118,13 +119,14 @@ function App() {
   else if (parts[0] === "w" && parts[1]) page = <Detail key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "room" && parts[1]) page = <Room key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "join" && parts[1]) page = <Join key={parts[1]} id={parts[1]} token={parts[2]} />;
-  else if (parts[0] === "e" && parts[1]) page = <PublicEvent key={parts[1]} id={parts[1]} />;
+  else if (parts[0] === "e" && parts[1]) page = <Landing key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "admin" && parts[1] === "webinars") page = <Admin key="all" eventId="all" />;
   else if (parts[0] === "admin" && parts[1] === "e" && parts[2]) page = <Admin key={parts[2]} eventId={parts[2]} />;
   else if (parts[0] === "o" && parts[1]) page = <Home key={parts[1]} orgSlug={parts[1]} />;
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
   else if (parts[0] === "platform") page = <Platform />;
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
+  else if (parts[0] === "admin" && parts[1] === "page") page = <PageEditor />;
   else if (parts[0] === "admin" && parts[1] === "data") page = <DataHub key={parts[2] || "list"} webinarId={parts[2]} />;
   else if (parts[0] === "admin" && parts[1] === "settings") page = <OrgSettings />;
   else if (parts[0] === "admin") page = <Admin />;
@@ -134,6 +136,7 @@ function App() {
 
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [hash]);
+  if (parts[0] === "e" && parts[1] && !loading) return page;
   return (
     <div className="shell">
       <Sidebar hash={hash} open={menu} onClose={() => setMenu(false)} />
