@@ -43,7 +43,22 @@ function Countdown({ label, target }) {
   );
 }
 
-function Block({ b, ev, id, onRemoveChild }) {
+const SPACE = { none: 0, small: 8, medium: 18, large: 44 };
+/** Inline style for a block's box: its width, position and spacing. */
+const boxStyle = (b, inRow) => {
+  const st = b.style && typeof b.style === "object" ? b.style : {};
+  const s = {};
+  if (st.width) { s.width = `${st.width}%`; if (inRow) s.flex = "0 0 auto"; }
+  if (st.align) s.textAlign = st.align;
+  if (inRow && st.align) s.justifySelf = st.align === "left" ? "start" : st.align === "right" ? "end" : "center";
+  if (!inRow && st.width && st.width < 100) { s.marginLeft = st.align === "center" || st.align === "right" ? "auto" : 0; s.marginRight = st.align === "right" ? 0 : st.align === "center" || !st.align || st.align === "left" ? "auto" : 0; }
+  if (st.spaceTop) s.marginTop = SPACE[st.spaceTop];
+  if (st.spaceBottom) s.marginBottom = SPACE[st.spaceBottom];
+  return s;
+};
+const BTN = { small: { padding: "7px 14px", fontSize: ".82rem" }, medium: {}, large: { padding: "16px 34px", fontSize: "1.1rem" } };
+
+function Block({ b, ev, id, cellTools }) {
   const T = ({ children }) => (children ? <h2 className="section">{children}</h2> : null);
   switch (b.type) {
     case "heading": { const H = b.size || "h2"; return <H className={`land-h ${b.size} ${b.align === "center" ? "center" : ""}`} id={id}>{b.text}</H>; }
@@ -53,7 +68,7 @@ function Block({ b, ev, id, onRemoveChild }) {
       return <figure id={id} className={`land-fig ${b.width}`}>{safe(b.link) ? <a href={b.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
     }
     case "video": return <figure id={id} className="land-fig full">{safe(b.url) ? <div className="land-video"><iframe src={b.url} title={b.caption || "Video"} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div> : <p className="muted">Add a video link.</p>}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
-    case "button": return <p id={id} className={b.align === "center" ? "center" : ""}><a className={`btn ${b.style === "outline" ? "ghost" : ""}`} href={safe(b.url) || undefined} target="_blank" rel="noopener noreferrer">{b.label || "Button"}</a></p>;
+    case "button": return <p id={id} className={`land-btn ${b.align === "center" ? "center" : ""}`}><a className={`btn ${b.look === "outline" ? "ghost" : ""}`} style={BTN[b.size || "medium"]} href={safe(b.url) || undefined} target="_blank" rel="noopener noreferrer">{b.label || "Button"}</a></p>;
     case "columns": return <div id={id} className="land-cols" style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cols.length)}, minmax(0, 1fr))` }}>{b.cols.map((c, i) => <div key={i}>{safe(c.imageUrl) && <img className="cover" src={c.imageUrl} alt="" referrerPolicy="no-referrer" />}{c.title && <h3>{c.title}</h3>}<Rich text={c.body} /></div>)}</div>;
     case "gallery": return <section id={id}><T>{b.title}</T><div className="land-gallery">{b.images.map((g, i) => { const img = <img src={safe(g.url)} alt={g.caption || ""} referrerPolicy="no-referrer" />; return <figure key={i}>{safe(g.link) ? <a href={g.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{g.caption && <figcaption className="muted small">{g.caption}</figcaption>}</figure>; })}</div></section>;
     case "speakers": return <section id={id}><T>{b.title}</T><div className="land-people">{b.people.map((p, i) => <div key={i} className="card person">{safe(p.photoUrl) ? <img src={p.photoUrl} alt="" referrerPolicy="no-referrer" /> : <span className="avatar big">{p.name.slice(0, 1)}</span>}<b>{p.name}</b>{p.role && <span className="muted small">{p.role}</span>}{p.bio && <p className="small">{p.bio}</p>}</div>)}</div></section>;
@@ -75,11 +90,21 @@ function Block({ b, ev, id, onRemoveChild }) {
     );
     case "row": {
       const n = Math.min(4, Math.max(1, b.perRow || 2));
+      const inline = b.layout === "inline";
       const cols = n === 2 && b.widths === "wide-left" ? "2fr 1fr" : n === 2 && b.widths === "wide-right" ? "1fr 2fr" : `repeat(${n}, minmax(0, 1fr))`;
       const gap = { small: 10, medium: 20, large: 36 }[b.gap || "medium"];
+      const alignItems = b.valign === "center" ? "center" : "flex-start";
+      const style = inline
+        ? { display: "flex", flexWrap: "wrap", gap, alignItems, justifyContent: { start: "flex-start", center: "center", end: "flex-end", between: "space-between" }[b.justify || "start"] }
+        : { gridTemplateColumns: cols, gap, alignItems: b.valign === "center" ? "center" : "start" };
       return (
-        <div id={id} className="land-row" style={{ gridTemplateColumns: cols, gap, alignItems: b.valign === "center" ? "center" : "start" }}>
-          {b.children.map((c, ci) => (c.hidden ? null : <div key={c.id} className="row-cell">{onRemoveChild && <button type="button" className="remove-btn cell-remove" aria-label="Remove this element" title="Remove" onClick={() => onRemoveChild(ci)}>✕</button>}<Block b={c} ev={ev} id={`${id}-${c.id}`} /></div>))}
+        <div id={id} className={`land-row ${inline ? "inline" : ""}`} style={style}>
+          {b.children.map((c) => (c.hidden ? null : (
+            <div key={c.id} data-bid={c.id} data-cell="1" className={`row-cell ${cellTools?.cls(c.id) || ""}`} style={boxStyle(c, true)}>
+              {cellTools?.controls(c.id)}
+              <Block b={c} ev={ev} id={`${id}-${c.id}`} />
+            </div>
+          )))}
         </div>
       );
     }
@@ -88,43 +113,90 @@ function Block({ b, ev, id, onRemoveChild }) {
 }
 
 /** The landing page itself. Used for the real page and for the live preview in the editor. */
-export default function PageView({ ev, page: pg, right, preview = false, onReorder, onRemove, onRemoveChild }) {
+export default function PageView({ ev, page: pg, right, preview = false, onMove, onRemove, selectedId, onSelect }) {
   const root = useRef(null);
   const [open, setOpen] = useState(false);
   const pre = preview ? "pv-" : "";
   const entries = pg.blocks.map((b, i) => ({ b, i })).filter((x) => !x.b.hidden);
   const blocks = entries.map((x) => x.b);
-  const [drag, setDrag] = useState(null); // { from, over } using positions in pg.blocks; over null = the end
+  const [drag, setDrag] = useState(null); // { src, over } where over is { id, kind } or { end: true }
 
-  // Drag a block by its handle (mouse or touch) and drop it where the line shows.
-  const startDrag = (e, from) => {
-    if (!onReorder) return;
+  // Work out where a dragged block would land: beside a block (same line), or above / below it.
+  const hit = (x, y) => {
+    const r0 = root.current;
+    const cells = [...r0.querySelectorAll("[data-cell]")].filter((el) => { const r = el.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+    const tops = [...r0.querySelectorAll("[data-bi]")];
+    for (const el of tops) {
+      const r = el.getBoundingClientRect();
+      if (y < r.top || y > r.bottom) continue;
+      if (el.dataset.type === "row") {
+        const band = Math.min(16, r.height * 0.25);
+        if (y < r.top + band) return { id: el.dataset.bid, kind: "before" };
+        if (y > r.bottom - band) return { id: el.dataset.bid, kind: "after" };
+        if (cells.length === 0) {
+          const cs = [...el.querySelectorAll("[data-cell]")].map((c) => c.getBoundingClientRect());
+          if (cs.length && x > Math.max(...cs.map((c) => c.right))) return { id: el.dataset.bid, kind: "right" };
+          if (cs.length && x < Math.min(...cs.map((c) => c.left))) return { id: el.dataset.bid, kind: "left" };
+          return { id: el.dataset.bid, kind: y < r.top + r.height / 2 ? "before" : "after" };
+        }
+        break;
+      }
+      if (cells.length === 0) {
+        if (x < r.left + r.width * 0.25) return { id: el.dataset.bid, kind: "left" };
+        if (x > r.right - r.width * 0.25) return { id: el.dataset.bid, kind: "right" };
+        return { id: el.dataset.bid, kind: y < r.top + r.height / 2 ? "before" : "after" };
+      }
+    }
+    if (cells.length) {
+      cells.sort((p, q) => p.getBoundingClientRect().width * p.getBoundingClientRect().height - q.getBoundingClientRect().width * q.getBoundingClientRect().height);
+      const r = cells[0].getBoundingClientRect();
+      return { id: cells[0].dataset.bid, kind: x < r.left + r.width / 2 ? "left" : "right" };
+    }
+    for (const el of tops) { const r = el.getBoundingClientRect(); if (y < r.top + r.height / 2) return { id: el.dataset.bid, kind: "before" }; }
+    return { end: true };
+  };
+
+  // Drag a block by its handle (mouse or touch) and drop it where the marker shows.
+  const startDrag = (e, src) => {
+    if (!onMove) return;
     e.preventDefault();
+    e.stopPropagation();
     const handle = e.currentTarget;
     handle.setPointerCapture?.(e.pointerId);
     const scroller = root.current?.closest(".preview-scroll");
-    let over = from;
-    const target = (y) => {
-      const els = [...root.current.querySelectorAll("[data-bi]")];
-      for (const el of els) { const r = el.getBoundingClientRect(); if (y < r.top + r.height / 2) return Number(el.dataset.bi); }
-      return null;
-    };
-    setDrag({ from, over: from });
-    const move = (ev) => {
-      if (scroller) { const r = scroller.getBoundingClientRect(); if (ev.clientY < r.top + 40) scroller.scrollBy(0, -14); else if (ev.clientY > r.bottom - 40) scroller.scrollBy(0, 14); }
-      over = target(ev.clientY);
-      setDrag({ from, over });
+    let over = null;
+    setDrag({ src, over: null });
+    const move = (pe) => {
+      if (scroller) { const r = scroller.getBoundingClientRect(); if (pe.clientY < r.top + 40) scroller.scrollBy(0, -14); else if (pe.clientY > r.bottom - 40) scroller.scrollBy(0, 14); }
+      else { if (pe.clientY < 60) window.scrollBy(0, -14); else if (pe.clientY > window.innerHeight - 60) window.scrollBy(0, 14); }
+      over = hit(pe.clientX, pe.clientY);
+      if (over.id === src) over = null;
+      setDrag({ src, over });
     };
     const up = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       setDrag(null);
-      if (over !== from) onReorder(from, over);
+      if (over) onMove(src, over);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
+  };
+  const mark = (id) => `${drag?.src === id ? "dragging" : ""} ${drag?.over?.id === id ? `drop-${drag.over.kind}` : ""} ${selectedId === id ? "selected" : ""}`;
+  const controls = (id) => onMove && (
+    <>
+      <button type="button" className="drag-handle" aria-label="Drag to move" title="Drag to move" onPointerDown={(e) => startDrag(e, id)}>⠿</button>
+      {onRemove && <button type="button" className="remove-btn" aria-label="Remove" title="Remove" onClick={(e) => { e.stopPropagation(); onRemove(id); }}>✕</button>}
+    </>
+  );
+  // Clicking something in the preview selects it, so its size and spacing can be changed.
+  const pick = (e, id) => {
+    if (!onSelect || e.target.closest(".drag-handle, .remove-btn")) return;
+    e.preventDefault();
+    const cell = e.target.closest("[data-cell]");
+    onSelect(cell ? cell.dataset.bid : id);
   };
   const jump = (e, anchor) => { e.preventDefault(); setOpen(false); root.current?.querySelector(`#${pre}${anchor}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const style = { ...(pg.accent ? { "--accent": pg.accent, "--accent-2": pg.accent } : {}), ...(safe(pg.bgUrl) ? { backgroundImage: `url("${pg.bgUrl}")` } : {}) };
@@ -160,14 +232,13 @@ export default function PageView({ ev, page: pg, right, preview = false, onReord
           </>
         )}
         <Rich text={pg.intro || ev.description} />
-        {entries.map(({ b, i }) => (
-          <div key={b.id} data-bi={i} className={`land-block ${onReorder ? "draggable" : ""} ${drag?.from === i ? "dragging" : ""} ${drag && drag.over === i && drag.over !== drag.from ? "drop-before" : ""}`}>
-            {onReorder && <button type="button" className="drag-handle" aria-label="Drag to move this block" title="Drag to move" onPointerDown={(e) => startDrag(e, i)}>⠿</button>}
-            {onRemove && <button type="button" className="remove-btn" aria-label="Remove this block" title="Remove" onClick={() => onRemove(i)}>✕</button>}
-            <Block b={b} ev={ev} id={`${pre}b-${b.id}`} onRemoveChild={onRemoveChild ? (ci) => onRemoveChild(i, ci) : undefined} />
+        {entries.map(({ b }) => (
+          <div key={b.id} data-bi="1" data-bid={b.id} data-type={b.type} className={`land-block ${onMove ? "draggable" : ""} ${mark(b.id)}`} style={boxStyle(b, false)} onClickCapture={onSelect ? (e) => pick(e, b.id) : undefined}>
+            {controls(b.id)}
+            <Block b={b} ev={ev} id={`${pre}b-${b.id}`} cellTools={onMove ? { cls: mark, controls } : undefined} />
           </div>
         ))}
-        {drag && drag.over === null && <div className="drop-end" />}
+        {drag?.over?.end && <div className="drop-end" />}
       </div>
 
       {(pg.footer.text || pg.footer.links.length > 0) && (

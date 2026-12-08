@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
+import BlockStyle from "./BlockStyle.jsx";
 import { uid, move, totalBlocks, usePageSync } from "./pageOps.js";
 
 const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -11,7 +12,7 @@ const TYPES = {
   text: ["Text", () => ({ title: "", body: "", imageUrl: "" })],
   image: ["Image", () => ({ url: "", caption: "", link: "", width: "full" })],
   video: ["Video", () => ({ url: "", caption: "" })],
-  button: ["Button", () => ({ label: "Button", url: "", style: "solid", align: "left" })],
+  button: ["Button", () => ({ label: "Button", url: "", look: "solid", size: "medium", align: "left" })],
   columns: ["Columns", () => ({ cols: [{ title: "", body: "", imageUrl: "" }, { title: "", body: "", imageUrl: "" }] })],
   gallery: ["Image gallery or logos", () => ({ title: "", images: [] })],
   speakers: ["Speakers or team", () => ({ title: "Speakers", people: [] })],
@@ -22,7 +23,7 @@ const TYPES = {
   divider: ["Divider", () => ({})],
   spacer: ["Spacer", () => ({ size: "medium" })],
   webinars: ["Webinar list", () => ({ title: "Webinars" })],
-  row: ["Row: side by side or grid", () => ({ perRow: 2, widths: "equal", valign: "top", gap: "medium", children: [] })],
+  row: ["Row: side by side or grid", () => ({ perRow: 2, widths: "equal", valign: "top", gap: "medium", layout: "grid", justify: "start", children: [] })],
 };
 
 function Field({ label, children, hint }) { return <label>{label}{children}{hint && <span className="hint">{hint}</span>}</label>; }
@@ -55,7 +56,7 @@ function BlockFields({ b, set, moveOut }) {
     case "text": return <>{t("title", "Title (optional)", { maxLength: 80 })}{area("body", "Text", 5)}{t("imageUrl", "Image address (optional)", { placeholder: "https://…" })}</>;
     case "image": return <>{t("url", "Image address", { placeholder: "https://…" })}{t("caption", "Caption (optional)")}{t("link", "Link when clicked (optional)", { placeholder: "https://…" })}<Field label="Width"><Sel value={b.width} onChange={(v) => set({ width: v })} options={[["full", "Full width"], ["half", "Half width"]]} /></Field></>;
     case "video": return <>{t("url", "Video link", { placeholder: "A YouTube or Vimeo link, https://…" })}{t("caption", "Caption (optional)")}</>;
-    case "button": return <>{t("label", "Button label", { maxLength: 40 })}{t("url", "Link", { placeholder: "https://…" })}<Field label="Style"><Sel value={b.style} onChange={(v) => set({ style: v })} options={[["solid", "Solid"], ["outline", "Outline"]]} /></Field><Field label="Alignment"><Sel value={b.align} onChange={(v) => set({ align: v })} options={[["left", "Left"], ["center", "Centre"]]} /></Field></>;
+    case "button": return <>{t("label", "Button label", { maxLength: 40 })}{t("url", "Link", { placeholder: "https://…" })}<Field label="Alignment"><Sel value={b.align} onChange={(v) => set({ align: v })} options={[["left", "Left"], ["center", "Centre"]]} /></Field></>;
     case "columns": return <Items list={b.cols} blank={() => ({ title: "", body: "", imageUrl: "" })} max={3} add="+ Add column" onChange={(cols) => set({ cols })} render={(c, up) => <><input placeholder="Column title" value={c.title} onChange={(e) => up({ title: e.target.value })} /><textarea rows={3} placeholder="Column text" value={c.body} onChange={(e) => up({ body: e.target.value })} /><input placeholder="Image address (optional) https://…" value={c.imageUrl} onChange={(e) => up({ imageUrl: e.target.value })} /></>} />;
     case "gallery": return <>{t("title", "Title (optional)")}<Items list={b.images} blank={() => ({ url: "", caption: "", link: "" })} max={8} add="+ Add picture" onChange={(images) => set({ images })} render={(g, up) => <><input placeholder="Image address https://…" value={g.url} onChange={(e) => up({ url: e.target.value })} /><input placeholder="Caption (optional)" value={g.caption} onChange={(e) => up({ caption: e.target.value })} /><input placeholder="Link (optional) https://…" value={g.link} onChange={(e) => up({ link: e.target.value })} /></>} /></>;
     case "speakers": return <>{t("title", "Title")}<Items list={b.people} blank={() => ({ name: "", role: "", bio: "", photoUrl: "" })} max={12} add="+ Add person" onChange={(people) => set({ people })} render={(p, up) => <><input placeholder="Name" value={p.name} onChange={(e) => up({ name: e.target.value })} /><input placeholder="Job title" value={p.role} onChange={(e) => up({ role: e.target.value })} /><textarea rows={2} placeholder="Short bio" value={p.bio} onChange={(e) => up({ bio: e.target.value })} /><input placeholder="Photo address (optional) https://…" value={p.photoUrl} onChange={(e) => up({ photoUrl: e.target.value })} /></>} /></>;
@@ -79,10 +80,7 @@ function RowFields({ b, set, moveOut }) {
   const upd = (i, patch) => set({ children: kids.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   return (
     <>
-      <Field label="Blocks per row" hint="Add more blocks than columns and they wrap into a grid."><Sel value={String(b.perRow)} onChange={(v) => set({ perRow: Number(v) })} options={[["1", "1 (stacked)"], ["2", "2 (side by side)"], ["3", "3"], ["4", "4"]]} /></Field>
-      {Number(b.perRow) === 2 && <Field label="Column widths"><Sel value={b.widths} onChange={(v) => set({ widths: v })} options={[["equal", "Equal"], ["wide-left", "Wider on the left"], ["wide-right", "Wider on the right"]]} /></Field>}
-      <Field label="Line up"><Sel value={b.valign} onChange={(v) => set({ valign: v })} options={[["top", "Top"], ["center", "Middle"]]} /></Field>
-      <Field label="Space between"><Sel value={b.gap} onChange={(v) => set({ gap: v })} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]} /></Field>
+      <BlockStyle b={b} set={set} />
       {kids.map((c, i) => (
         <div key={c.id} className={`blk ${c.hidden ? "hidden-blk" : ""}`}>
           <div className="blk-head">
@@ -96,6 +94,7 @@ function RowFields({ b, set, moveOut }) {
             </div>
           </div>
           <BlockFields b={c} set={(patch) => upd(i, patch)} />
+          <details className="style-details"><summary>Size and spacing</summary><BlockStyle b={c} set={(patch) => upd(i, patch)} /></details>
         </div>
       ))}
       {kids.length < 12 && (
@@ -225,6 +224,7 @@ export default function PageEditor() {
                   </div>
                 </div>
                 <BlockFields b={b} set={(patch) => patchBlock(i, patch)} moveOut={(ci) => { const child = b.children[ci]; const rest = b.children.filter((_, j) => j !== ci); setBlocks([...pg.blocks.slice(0, i), { ...b, children: rest }, child, ...pg.blocks.slice(i + 1)]); }} />
+                {b.type !== "row" && <details className="style-details"><summary>Size and spacing</summary><BlockStyle b={b} set={(patch) => patchBlock(i, patch)} /></details>}
                 {!["divider", "spacer"].includes(b.type) && <Field label="Name in menu bar (optional)"><input value={b.menuLabel || ""} maxLength={30} onChange={(e) => patchBlock(i, { menuLabel: e.target.value })} /></Field>}
               </div>
             ))}

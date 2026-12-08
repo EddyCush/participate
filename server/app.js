@@ -194,6 +194,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       blocks = (p.sections || []).map((x) => ({ id: x.id, type: "text", title: x.title, body: x.body || "", imageUrl: x.imageUrl || "", menuLabel: x.title }));
       blocks.push({ id: "webinars", type: "webinars", title: "Webinars", menuLabel: "Webinars" });
     }
+    // Older saved buttons kept their look in "style"; blocks now keep size and spacing there.
+    const fix = (b) => (b.type === "button" && typeof b.style === "string" ? { ...b, look: b.style, style: {} } : b.type === "row" ? { ...b, children: (b.children || []).map(fix) } : b);
+    blocks = blocks.map(fix);
     return {
       headline: p.headline || "", intro: p.intro || "", heroUrl: p.heroUrl || "", heroHeight: p.heroHeight || "medium", heroOverlay: !!p.heroOverlay,
       accent: p.accent || "", theme: p.theme || "dark", font: p.font || "sans", bgUrl: p.bgUrl || "", logoUrl: p.logoUrl || "",
@@ -219,12 +222,19 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     const block = (x, depth = 0) => {
       const type = pick(x?.type, TYPES, "");
       if (!type) throw new HttpError(400, "Unknown block type");
-      const o = { id: rid(x.id), type, hidden: !!x.hidden, menuLabel: clip(x.menuLabel, 30) };
+      const st = x.style && typeof x.style === "object" ? x.style : {};
+      const style = {};
+      const w = Math.floor(Number(st.width) || 0);
+      if ([25, 33, 50, 66, 75, 100].includes(w)) style.width = w;
+      if (["left", "center", "right"].includes(st.align)) style.align = st.align;
+      if (["none", "small", "medium", "large"].includes(st.spaceTop)) style.spaceTop = st.spaceTop;
+      if (["none", "small", "medium", "large"].includes(st.spaceBottom)) style.spaceBottom = st.spaceBottom;
+      const o = { id: rid(x.id), type, hidden: !!x.hidden, menuLabel: clip(x.menuLabel, 30), style };
       if (type === "heading") Object.assign(o, { text: need(clip(x.text, 120), "A heading needs some text"), size: pick(x.size, ["h1", "h2", "h3"], "h2"), align: pick(x.align, ["left", "center"], "left") });
       if (type === "text") Object.assign(o, { title: clip(x.title, 80), body: clip(x.body, 4000), imageUrl: link(x.imageUrl, "Image") });
       if (type === "image") Object.assign(o, { url: need(link(x.url, "Image"), "An image block needs an image address"), caption: clip(x.caption, 200), link: link(x.link, "Image link"), width: pick(x.width, ["full", "half"], "full") });
       if (type === "video") Object.assign(o, { url: toEmbedUrl(need(link(x.url, "Video"), "A video block needs a video link")), caption: clip(x.caption, 200) });
-      if (type === "button") Object.assign(o, { label: need(clip(x.label, 40), "A button needs a label"), url: need(link(x.url, "Button link"), "A button needs a link"), style: pick(x.style, ["solid", "outline"], "solid"), align: pick(x.align, ["left", "center"], "left") });
+      if (type === "button") Object.assign(o, { label: need(clip(x.label, 40), "A button needs a label"), url: need(link(x.url, "Button link"), "A button needs a link"), look: pick(x.look ?? (typeof x.style === "string" ? x.style : undefined), ["solid", "outline"], "solid"), size: pick(x.size, ["small", "medium", "large"], "medium"), align: pick(x.align, ["left", "center"], "left") });
       if (type === "columns") o.cols = arr(x.cols, 3, "Columns").map((c) => ({ title: clip(c?.title, 80), body: clip(c?.body, 2000), imageUrl: link(c?.imageUrl, "Column image") }));
       if (type === "gallery") Object.assign(o, { title: clip(x.title, 80), images: arr(x.images, 8, "Gallery").map((i) => ({ url: need(link(i?.url, "Image"), "Every gallery image needs an address"), caption: clip(i?.caption, 120), link: link(i?.link, "Image link") })) });
       if (type === "speakers") Object.assign(o, { title: clip(x.title, 80), people: arr(x.people, 12, "People").map((p) => ({ name: need(clip(p?.name, 80), "Every person needs a name"), role: clip(p?.role, 80), bio: clip(p?.bio, 500), photoUrl: link(p?.photoUrl, "Photo") })) });
@@ -244,7 +254,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (type === "webinars") o.title = clip(x.title, 80) || "Webinars";
       if (type === "row") {
         if (depth > 0) throw new HttpError(400, "A row can't go inside another row");
-        Object.assign(o, { perRow: Math.min(4, Math.max(1, Math.floor(Number(x.perRow) || 2))), widths: pick(x.widths, ["equal", "wide-left", "wide-right"], "equal"), valign: pick(x.valign, ["top", "center"], "top"), gap: pick(x.gap, ["small", "medium", "large"], "medium"), children: arr(x.children, 12, "Row").map((c) => block(c, 1)) });
+        Object.assign(o, { perRow: Math.min(4, Math.max(1, Math.floor(Number(x.perRow) || 2))), widths: pick(x.widths, ["equal", "wide-left", "wide-right"], "equal"), valign: pick(x.valign, ["top", "center"], "top"), gap: pick(x.gap, ["small", "medium", "large"], "medium"), layout: pick(x.layout, ["grid", "inline"], "grid"), justify: pick(x.justify, ["start", "center", "end", "between"], "start"), children: arr(x.children, 12, "Row").map((c) => block(c, 1)) });
       }
       return o;
     };

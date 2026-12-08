@@ -608,3 +608,21 @@ test("rows hold blocks side by side but cannot nest", async () => {
   assert.equal(b.children.length, 3);
   assert.ok(b.children[0].id);
 });
+
+test("block size, spacing and inline rows are validated and saved", async () => {
+  const ev = (await oa.call("/api/admin/events", { method: "POST", body: { name: "Style event" } })).json;
+  const patch = (blocks) => oa.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: { blocks } } });
+  const ok = await patch([{ type: "row", layout: "inline", justify: "center", gap: "small", style: { spaceTop: "large", width: 66, align: "center", bogus: 1 }, children: [
+    { type: "button", label: "A", url: "https://example.com", size: "large", look: "outline", style: { width: 25 } },
+    { type: "button", label: "B", url: "https://example.com", style: { width: 12345, align: "nope" } },
+  ] }]);
+  assert.equal(ok.status, 200, ok.text);
+  const row = (await newClient().call(`/api/events/${ev.id}`)).json.page.blocks[0];
+  assert.equal(row.layout, "inline");
+  assert.equal(row.justify, "center");
+  assert.deepEqual(row.style, { width: 66, align: "center", spaceTop: "large" });
+  assert.equal(row.children[0].size, "large");
+  assert.equal(row.children[0].look, "outline");
+  assert.equal(row.children[0].style.width, 25);
+  assert.deepEqual(row.children[1].style, {});
+});

@@ -3,7 +3,8 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
 import PageView from "./PageView.jsx";
-import { reorderBlocks, removeBlock, removeChild, totalBlocks, usePageSync } from "./pageOps.js";
+import BlockStyle from "./BlockStyle.jsx";
+import { moveItem, removeById, updateBlock, getBlock, totalBlocks, usePageSync } from "./pageOps.js";
 
 /** Live preview in its own tab. Drag and remove here, and the editor tab follows (and the other way round). */
 export default function PagePreview({ id }) {
@@ -16,6 +17,7 @@ export default function PagePreview({ id }) {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [linked, setLinked] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
   const changed = useRef(false);
   const pgRef = useRef(null);
   pgRef.current = pg;
@@ -56,6 +58,8 @@ export default function PagePreview({ id }) {
     }
   }
 
+  const selected = pg && selectedId ? getBlock(pg.blocks, selectedId) : null;
+
   if (loading) return <main className="landing-main"><p className="muted">Loading…</p></main>;
   if (!user) return <main className="landing-main"><Login next={`#/preview/${id}`} /></main>;
   if (!isPlatform && !can("events.manage")) return <main className="landing-main"><p className="error">You don't have permission to edit this page.</p></main>;
@@ -65,7 +69,7 @@ export default function PagePreview({ id }) {
   return (
     <div className="preview-tab">
       <div className="preview-bar sticky">
-        <span>Live preview · drag <b>⠿</b> to move, <b>✕</b> to remove{linked ? " · linked to the editor" : ""}</span>
+        <span>Live preview · drag <b>⠿</b> onto another block to put them on one line · click a block to size it{linked ? " · linked to the editor" : ""}</span>
         <span className="btns">
           {error && <span className="error">{error}</span>}
           {history.length > 0 && <button type="button" className="btn small ghost" onClick={undo}>Undo</button>}
@@ -75,12 +79,17 @@ export default function PagePreview({ id }) {
         </span>
       </div>
       <div className={`preview-frame ${phone ? "phone" : ""}`}>
-        <PageView ev={ev} page={pg} preview
-          onReorder={(from, before) => apply(reorderBlocks(pg.blocks, from, before))}
-          onRemove={(i) => apply(removeBlock(pg.blocks, i))}
-          onRemoveChild={(i, ci) => apply(removeChild(pg.blocks, i, ci))}
+        <PageView ev={ev} page={pg} preview selectedId={selected?.id} onSelect={setSelectedId}
+          onMove={(src, dest) => apply(moveItem(pg.blocks, src, dest))}
+          onRemove={(id) => { if (id === selectedId) setSelectedId(null); apply(removeById(pg.blocks, id)); }}
           right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} />
       </div>
+      {selected && (
+        <div className="inspector">
+          <div className="blk-head"><b>{selected.type === "row" ? "Row" : selected.label || selected.title || selected.text || selected.type}: size and spacing</b><button type="button" className="btn small ghost" onClick={() => setSelectedId(null)}>Done</button></div>
+          <BlockStyle b={selected} set={(patch) => apply(updateBlock(pg.blocks, selected.id, patch))} />
+        </div>
+      )}
     </div>
   );
 }

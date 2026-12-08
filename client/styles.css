@@ -359,3 +359,37 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .preview-bar.sticky { position: sticky; top: 0; z-index: 60; flex-wrap: wrap; gap: 8px; }
 .preview-tab .preview-frame.phone { max-width: 390px; margin: 0 auto; border-inline: 1px solid var(--line); }
 .preview-tab .is-preview { min-height: calc(100vh - 50px); }
+
+/* Dragging beside / above / below, selection and the size inspector */
+.land-block.drop-before::before, .land-block.drop-after::after, .row-cell.drop-before::before, .row-cell.drop-after::after,
+.land-block.drop-left::before, .land-block.drop-right::after, .row-cell.drop-left::before, .row-cell.drop-right::after { content: ""; position: absolute; background: var(--accent); border-radius: 4px; z-index: 6; margin: 0; display: block; }
+.land-block.drop-before::before { left: 0; right: 0; top: -8px; height: 4px; }
+.land-block.drop-after::after { left: 0; right: 0; bottom: -8px; height: 4px; }
+.land-block.drop-left::before, .row-cell.drop-left::before { top: 0; bottom: 0; left: -10px; width: 4px; }
+.land-block.drop-right::after, .row-cell.drop-right::after { top: 0; bottom: 0; right: -10px; width: 4px; }
+.row-cell.drop-before::before { left: 0; right: 0; top: -8px; height: 4px; }
+.row-cell.drop-after::after { left: 0; right: 0; bottom: -8px; height: 4px; }
+.land-block.selected, .row-cell.selected { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
+.row-cell.dragging { opacity: .4; }
+.row-cell > .drag-handle { left: auto; right: 36px; top: 0; }
+.row-cell > .remove-btn { left: auto; right: 0; top: 0; }
+.row-cell:hover > .drag-handle, .row-cell:hover > .remove-btn { opacity: 1; }
+.cell-remove { display: none; }
+.land-row.inline .row-cell { min-width: 0; }
+.land-btn { margin: 0; }
+.is-preview .land-block.draggable { cursor: pointer; }
+.inspector { position: sticky; bottom: 0; z-index: 70; background: var(--panel-solid); border-top: 1px solid var(--line); padding: 12px 16px; box-shadow: 0 -8px 24px rgba(0,0,0,.35); }
+.style-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.style-fields label { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
+.style-details { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; }
+.style-details summary { cursor: pointer; font-size: .85rem; color: var(--muted); }
+.style-details .style-fields { margin-top: 10px; }
+
+/* Handles hang off the corner so they don't cover small blocks such as buttons */
+.drag-handle, .remove-btn { width: 28px; height: 28px; font-size: .95rem; top: -15px; pointer-events: none; }
+.land-block.draggable:hover > .drag-handle, .land-block.draggable:hover > .remove-btn, .row-cell:hover > .drag-handle, .row-cell:hover > .remove-btn, .land-block.dragging > .drag-handle, .drag-handle:focus-visible, .remove-btn:focus-visible { pointer-events: auto; }
+@media (hover: none) { .drag-handle, .remove-btn { pointer-events: auto; } }
+.drag-handle { left: -6px; }
+.remove-btn { left: 28px; }
+.row-cell > .drag-handle { left: auto; right: 30px; top: -15px; }
+.row-cell > .remove-btn { left: auto; right: -2px; top: -15px; }
