@@ -235,3 +235,13 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 
 .event-switch { display: grid; gap: 4px; margin: 10px 4px 2px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .event-switch select { width: 100%; text-transform: none; letter-spacing: 0; font-size: .9rem; }
+
+/* Data tables: headings stay on one line, rows line up, and wide tables scroll sideways */
+.table-wrap table { width: auto; min-width: 100%; margin: 0; }
+.table-wrap th { white-space: nowrap; font-size: .72rem; letter-spacing: .06em; padding: 12px 14px; vertical-align: middle; background: rgba(255,255,255,.03); }
+.table-wrap td { padding: 12px 14px; vertical-align: middle; }
+.table-wrap td:not(:last-child) { white-space: nowrap; }
+.table-wrap td:last-child { text-align: right; }
+.table-wrap { border: 1px solid var(--line); border-radius: 14px; }
+.table-wrap tbody tr:last-child td { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: rgba(255,255,255,.03); }
