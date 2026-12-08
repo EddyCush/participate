@@ -92,10 +92,10 @@ export default function DataHub({ webinarId }) {
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>First name</th><th>Last name</th>{columns.map((c) => <th key={c}>{c}</th>)}<th>Email</th><th>Show</th><th>Registered</th></tr></thead>
+          <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}<th>Email</th><th>Show</th><th>Registered</th></tr></thead>
           <tbody>
-            {rows.map((r, i) => { const [fn, ln] = split(r); return <tr key={i}><td>{fn}</td><td>{ln || "–"}</td>{columns.map((c) => <td key={c}>{answer(r, c) || "–"}</td>)}<td>{r.email}</td><td>{r.webinar}</td><td>{fmtDate(r.at)}</td></tr>; })}
-            {rows.length === 0 && <tr><td colSpan={5 + columns.length} className="muted">{!ready ? "Loading…" : data.rows.length ? "No registrations match." : "No registrations yet."}</td></tr>}
+            {rows.map((r, i) => { return <tr key={i}>{columns.map((c) => <td key={c}>{answer(r, c) || "–"}</td>)}<td>{r.email}</td><td>{r.webinar}</td><td>{fmtDate(r.at)}</td></tr>; })}
+            {rows.length === 0 && <tr><td colSpan={3 + columns.length} className="muted">{!ready ? "Loading…" : data.rows.length ? "No registrations match." : "No registrations yet."}</td></tr>}
           </tbody>
         </table>
       </div>
