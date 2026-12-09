@@ -1209,7 +1209,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
             const mine = (db.formResponses || []).filter((r) => r.formId === form.id && !(r.email && te.has(r.email)));
             if (!mine.length && !evq) continue;
             sources.push({ id: sid, title: `Form: ${form.name}`, startsAt: "", status: "form", eventId: ev.id, regFields: fieldsOf({ eventId: ev.id, formId: form.id }).filter((f) => !f.core) });
-            for (const r of mine) rows.push({ id: r.id, canEdit: false, name: [r.firstName, r.lastName].filter(Boolean).join(" "), firstName: r.firstName || "", lastName: r.lastName || "", email: r.email || "", answers: r.answers || {}, at: r.at, webinarId: sid, webinar: `Form: ${form.name}`, startsAt: "", eventId: ev.id, event: ev.name, orgId: ev.orgId, org: orgOf(ev.orgId)?.name || "" });
+            for (const r of mine) rows.push({ id: r.id, canEdit: true, name: [r.firstName, r.lastName].filter(Boolean).join(" "), firstName: r.firstName || "", lastName: r.lastName || "", email: r.email || "", answers: r.answers || {}, at: r.at, webinarId: sid, webinar: `Form: ${form.name}`, startsAt: "", eventId: ev.id, event: ev.name, orgId: ev.orgId, org: orgOf(ev.orgId)?.name || "" });
           }
         }
         rows.sort((a, b) => new Date(b.at) - new Date(a.at));
@@ -1217,6 +1217,29 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
 
       // Edit one registration record (all of its data).
+      // Edit one form response (someone who filled in a form on its own web address).
+      if ((p = path.match(/^\/api\/admin\/form-responses\/([\w-]+)$/)) && m === "PATCH") {
+        const r = (db.formResponses || []).find((x) => x.id === p[1]);
+        const ev = r && db.events.find((e) => e.id === r.eventId);
+        if (!ev || (!isPlatformRole(req.user.role) && req.user.orgId !== ev.orgId)) throw new HttpError(404, "Record not found");
+        need(req.user, "registrants.view", ev.orgId);
+        const b = await readBody(req);
+        if (b.firstName !== undefined) r.firstName = clip(b.firstName, 40);
+        if (b.lastName !== undefined) r.lastName = clip(b.lastName, 40);
+        if (b.email !== undefined) r.email = clip(b.email, 120) ? checkEmail(b.email) : "";
+        if (b.answers !== undefined) {
+          const answers = {};
+          for (const f of fieldsOf({ eventId: ev.id, formId: r.formId })) {
+            if (f.core) continue;
+            const v = clip(b.answers?.[f.id], 300);
+            if (v) answers[f.id] = v;
+          }
+          r.answers = answers;
+        }
+        store.save();
+        return send(res, 200, { ok: true });
+      }
+
       if ((p = path.match(/^\/api\/admin\/registrations\/([\w-]+)$/)) && m === "PATCH") {
         const reg = db.registrations.find((x) => x.id === p[1]);
         const w = reg && db.webinars.find((x) => x.id === reg.webinarId);

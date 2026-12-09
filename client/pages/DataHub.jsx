@@ -113,6 +113,7 @@ export default function DataHub({ webinarId }) {
 
 /** Edit every piece of data held for one registration, in the page rather than a pop-up. */
 function EditRecord({ row, fields, onDone }) {
+  const isForm = String(row.webinarId).startsWith("form:");
   const [f, setF] = useState({ firstName: row.firstName || "", lastName: row.lastName || "", email: row.email, answers: { ...row.answers } });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,7 +123,7 @@ function EditRecord({ row, fields, onDone }) {
     setBusy(true);
     setError("");
     try {
-      await api(`/api/admin/registrations/${row.id}`, { method: "PATCH", body: f });
+      await api(`${isForm ? "/api/admin/form-responses/" : "/api/admin/registrations/"}${row.id}`, { method: "PATCH", body: f });
       onDone(true);
     } catch (err) {
       setError(err.message);
@@ -136,10 +137,10 @@ function EditRecord({ row, fields, onDone }) {
       <h1>Edit record</h1>
       <p className="muted small">{row.webinar} · registered {fmtDate(row.at)}</p>
       <form className="form wide" onSubmit={save}>
-        <label>First name<input value={f.firstName} onChange={(e) => setF({ ...f, firstName: e.target.value })} required maxLength={40} /></label>
-        <label>Last name<input value={f.lastName} onChange={(e) => setF({ ...f, lastName: e.target.value })} required maxLength={40} /></label>
-        <label>Email<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required maxLength={120} /></label>
-        {fields.map((q) => <label key={q.id}>{q.label}{q.required ? "" : " (optional)"}<input value={f.answers[q.id] || ""} onChange={(e) => setF({ ...f, answers: { ...f.answers, [q.id]: e.target.value } })} required={q.required} maxLength={300} /></label>)}
+        <label>First name<input value={f.firstName} onChange={(e) => setF({ ...f, firstName: e.target.value })} required={!isForm} maxLength={40} /></label>
+        <label>Last name<input value={f.lastName} onChange={(e) => setF({ ...f, lastName: e.target.value })} required={!isForm} maxLength={40} /></label>
+        <label>Email<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required={!isForm} maxLength={120} /></label>
+        {fields.map((q) => <label key={q.id}>{q.label}{q.required ? "" : " (optional)"}<input value={f.answers[q.id] || ""} onChange={(e) => setF({ ...f, answers: { ...f.answers, [q.id]: e.target.value } })} required={q.required && !isForm} maxLength={300} /></label>)}
         {error && <p className="error">{error}</p>}
         <div className="btns"><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button><button type="button" className="btn ghost" onClick={() => onDone(false)}>Cancel</button></div>
       </form>

@@ -810,4 +810,10 @@ test("every form gets its own public web address that anyone can fill in", async
   const src = hub.webinars.find((w) => w.id === hub.rows[0].webinarId);
   assert.ok(src.regFields.some((f) => f.label === "Job"));
   assert.equal(hub.rows[0].answers["sys-job"], "Dev");
+  assert.equal(hub.rows[0].canEdit, true);
+  assert.equal((await host.c.call(`/api/admin/form-responses/${hub.rows[0].id}`, { method: "PATCH", body: { firstName: "Anna", answers: { "sys-job": "Chef" } } })).status, 200);
+  const hub2 = (await host.c.call(`/api/admin/registrations?event=${ev.id}`)).json;
+  assert.equal(hub2.rows[0].firstName, "Anna");
+  assert.equal(hub2.rows[0].answers["sys-job"], "Chef");
+  assert.equal((await anon.call(`/api/admin/form-responses/${hub.rows[0].id}`, { method: "PATCH", body: { firstName: "X" } })).status, 401);
 });
