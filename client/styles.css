@@ -512,3 +512,5 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .hero-box.hero-selected { cursor: grab; }
 .hero-box + *, .land-block .hero-box { margin-bottom: 0; }
 .hero-empty { border: 2px dashed var(--line); border-radius: 16px; padding: 28px; text-align: center; color: var(--muted); }
+
+.public-form { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }

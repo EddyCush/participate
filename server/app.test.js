@@ -780,3 +780,25 @@ test("a form only asks what its creator added: no automatic name or email", asyn
   assert.equal(rows[0].answers["sys-job"], "Dev");
   assert.equal(Object.keys(rows[0].answers).length, 1);
 });
+
+test("every form gets its own public web address that anyone can fill in", async () => {
+  const host = await makeUser("host", "Pub");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "Open" } })).json;
+  const pages = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { pages: [{ name: "Hello", questionIds: ["sys-email", "sys-firstname", "sys-job"] }] } })).json.pages;
+  const forms = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { forms: [{ name: "Survey", pageIds: [pages[0].id], required: ["sys-job"] }] } })).json.forms;
+  assert.match(forms[0].id, /^[0-9a-f]{10}$/);
+  const anon = newClient();
+  const pub = (await anon.call(`/api/forms/${forms[0].id}`)).json;
+  assert.equal(pub.name, "Survey");
+  assert.deepEqual(pub.regFields.map((f) => f.label), ["Email Address", "First Name", "Job"]);
+  assert.equal((await anon.call("/api/forms/nope")).status, 404);
+  const send = (a) => anon.call(`/api/forms/${forms[0].id}/submit`, { method: "POST", body: { answers: a } });
+  assert.equal((await send({ "sys-email": "a@x.com" })).status, 400); // job required
+  assert.equal((await send({ "sys-email": "bad", "sys-job": "Dev" })).status, 400);
+  assert.equal((await send({ "sys-email": "a@x.com", "sys-firstname": "Ann", "sys-job": "Dev" })).status, 200);
+  assert.equal((await anon.call(`/api/admin/forms/${forms[0].id}/responses.csv`)).status, 401);
+  const csv = await host.c.call(`/api/admin/forms/${forms[0].id}/responses.csv`);
+  assert.equal(csv.status, 200);
+  assert.match(String(csv.text ?? csv.json), /Ann/);
+  assert.equal((await host.c.call(`/api/admin/forms/${forms[0].id}/responses`)).json.count, 1);
+});

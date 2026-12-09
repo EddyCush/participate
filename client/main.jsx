@@ -16,6 +16,7 @@ import PageEditor from "./pages/PageEditor.jsx";
 import Forms from "./pages/Forms.jsx";
 import Questions from "./pages/Questions.jsx";
 import Pages from "./pages/Pages.jsx";
+import PublicForm from "./pages/PublicForm.jsx";
 import PagePreview from "./pages/PagePreview.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
@@ -142,6 +143,8 @@ function Sidebar({ hash, open, onClose }) {
 
 function App() {
   const hash = useHash();
+  const formPath = location.pathname.match(/^\/form\/([\w-]+)\/?$/);
+  if (formPath) return <PublicForm key={formPath[1]} id={formPath[1]} />;
   const { loading, user, needsSetup } = useAuth();
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   let page;

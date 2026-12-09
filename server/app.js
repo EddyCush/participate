@@ -202,6 +202,10 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     }).filter(Boolean);
   };
   const formDriven = (w) => !!(w.formId && w.eventId && (eventOf(w.eventId)?.forms || []).some((f) => f.id === w.formId));
+  const findForm = (id) => {
+    for (const ev of db.events) { const form = (ev.forms || []).find((f) => f.id === id); if (form) return { ev, form }; }
+    throw new HttpError(404, "This form could not be found");
+  };
   /** The steps of a registration form: each page with the ids of its questions (a question appears once, on its first page). */
   const regPagesOf = (w) => {
     const ev = w.eventId ? eventOf(w.eventId) : null;
@@ -409,8 +413,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       ev.forms = b.forms.map((f) => {
         const name = clip(f?.name, 80);
         if (!name) throw new HttpError(400, "Every form needs a name");
-        let id = /^[\w-]{1,24}$/.test(String(f?.id || "")) ? String(f.id) : randomBytes(4).toString("hex");
-        while (seen.has(id)) id = randomBytes(4).toString("hex");
+        const takenElsewhere = (x) => db.events.some((o) => o.id !== ev.id && (o.forms || []).some((g) => g.id === x));
+        let id = /^[\w-]{1,24}$/.test(String(f?.id || "")) ? String(f.id) : randomBytes(5).toString("hex");
+        while (seen.has(id) || takenElsewhere(id)) id = randomBytes(5).toString("hex");
         seen.add(id);
         const pageKnown = new Set((ev.pages || []).map((p) => p.id));
         const out = { id, name, description: clip(f?.description, 300) };
@@ -949,6 +954,34 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       return send(res, 200, publicWebinar(getWebinar(p[1])));
     }
 
+    // A form has its own public web address (/form/<id>) that anyone can fill in.
+    if ((p = path.match(/^\/api\/forms\/([\w-]+)$/)) && m === "GET") {
+      const { ev, form } = findForm(p[1]);
+      const w = { eventId: ev.id, formId: form.id };
+      return send(res, 200, { id: form.id, name: form.name, description: form.description || "", orgName: orgOf(ev.orgId)?.name || "", eventName: ev.name, regFields: fieldsOf(w), regPages: regPagesOf(w) });
+    }
+    if ((p = path.match(/^\/api\/forms\/([\w-]+)\/submit$/)) && m === "POST") {
+      const { ev, form } = findForm(p[1]);
+      const b = await readBody(req);
+      const w = { eventId: ev.id, formId: form.id };
+      const a = b.answers || {};
+      const answers = {};
+      let firstName = "", lastName = "", email = "";
+      for (const f of fieldsOf(w)) {
+        const v = answerFor(f, a[f.id]);
+        if (!v) continue;
+        if (f.id === "sys-firstname") firstName = v;
+        else if (f.id === "sys-lastname") lastName = v;
+        else if (f.id === "sys-email") email = checkEmail(v);
+        else answers[f.id] = v;
+      }
+      if (!db.formResponses) db.formResponses = [];
+      if (db.formResponses.filter((r) => r.formId === form.id).length >= 20000) throw new HttpError(400, "This form is not accepting more responses");
+      db.formResponses.push({ id: randomUUID(), formId: form.id, eventId: ev.id, orgId: ev.orgId, firstName, lastName, email, answers, at: new Date().toISOString() });
+      store.save();
+      return send(res, 200, { ok: true });
+    }
+
     if ((p = path.match(/^\/api\/webinars\/([\w-]+)\/register$/)) && m === "POST") {
       const w = getWebinar(p[1]);
       if (w.status === "ended") throw new HttpError(400, "This webinar has ended");
@@ -1262,6 +1295,16 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         }
       }
 
+      if ((p = path.match(/^\/api\/admin\/forms\/([\w-]+)\/responses(\.csv)?$/)) && m === "GET") {
+        const { ev, form } = findForm(p[1]);
+        need(req.user, "registrants.view", ev.orgId);
+        const fields = fieldsOf({ eventId: ev.id, formId: form.id });
+        const rows = (db.formResponses || []).filter((r) => r.formId === form.id);
+        if (!p[2]) return send(res, 200, { count: rows.length });
+        const cell = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+        const csv = [["first_name", "last_name", "email", ...fields.filter((f) => !f.core).map((f) => f.label), "submitted_at"].map(cell).join(","), ...rows.map((r) => [r.firstName, r.lastName, r.email, ...fields.filter((f) => !f.core).map((f) => r.answers[f.id] || ""), r.at].map(cell).join(","))].join("\n");
+        return send(res, 200, csv, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="form-${form.id}.csv"` });
+      }
       if ((p = path.match(/^\/api\/admin\/webinars\/([\w-]+)\/registrants(\.csv)?$/)) && m === "GET") {
         const w = getWebinar(p[1]);
         if (!canSee(req.user, w)) throw new HttpError(403, "You can only manage your own webinars");

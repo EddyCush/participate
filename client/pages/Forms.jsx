@@ -4,6 +4,14 @@ import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
 import { Icon } from "../icons.jsx";
 
+const siteBase = () => (/onrender\.com$/.test(location.hostname) ? "https://participate-online.com" : location.origin);
+const copyText = (t) => { try { navigator.clipboard.writeText(t); } catch {} };
+async function downloadResponses(id) {
+  const res = await fetch(`/api/admin/forms/${id}/responses.csv`, { credentials: "same-origin" });
+  if (!res.ok) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await res.blob()); a.download = `form-${id}.csv`; a.click();
+}
 const move = (list, i, d) => { const a = [...list]; const j = i + d; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; };
 
 /** Registration forms for the selected event: pages in the order you choose. Each page holds questions. */
@@ -61,6 +69,16 @@ export default function Forms() {
                 <div className="q-edit">
                   <label>Form name<input value={f.name} maxLength={80} placeholder="e.g. Standard registration" onChange={(e) => edit(f.key, { name: e.target.value })} /></label>
                   <label>Description (optional)<input value={f.description || ""} maxLength={300} onChange={(e) => edit(f.key, { description: e.target.value })} /></label>
+                  {!String(f.key).startsWith("new") ? (
+                    <div className="card">
+                      <b>Web address</b>
+                      <p><a href={`${siteBase()}/form/${f.id}`} target="_blank" rel="noopener noreferrer">{siteBase()}/form/{f.id}</a></p>
+                      <div className="btns">
+                        <button type="button" className="btn small ghost" onClick={() => copyText(`${siteBase()}/form/${f.id}`)}>Copy link</button>
+                        <button type="button" className="btn small ghost" onClick={() => downloadResponses(f.id)}>Download responses</button>
+                      </div>
+                    </div>
+                  ) : <p className="hint">Save this form to get its web address.</p>}
                   {!hasEmail(f) && <p className="hint">This form has no Email Address question. Signed-in people can still register, but guests can't. Add Email Address to one of its pages if guests should register.</p>}
                   {f.pageIds.length === 0 && <p className="muted">No pages yet. Add one below.</p>}
                   {f.pageIds.map((pid, i) => {
