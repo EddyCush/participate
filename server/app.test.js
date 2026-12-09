@@ -840,3 +840,16 @@ test("the Country question is a drop-down of the ISO 3166-1 list", async () => {
   assert.equal((await send("Atlantis")).status, 400);
   assert.equal((await send("United Kingdom")).status, 200);
 });
+
+test("the main Participate page is public and only platform staff can edit it", async () => {
+  const anon = newClient();
+  const site = (await anon.call("/api/events/site")).json;
+  assert.equal(site.id, "site");
+  assert.ok(site.page.blocks.some((b) => b.type === "webinars"));
+  const page = { ...site.page, headline: "Welcome to Participate", blocks: site.page.blocks };
+  assert.equal((await anon.call("/api/admin/events/site", { method: "PATCH", body: { page } })).status, 401);
+  assert.equal((await oa.call("/api/admin/events/site", { method: "PATCH", body: { page } })).status, 403);
+  const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal((await anon.call("/api/events/site")).json.page.headline, "Welcome to Participate");
+});

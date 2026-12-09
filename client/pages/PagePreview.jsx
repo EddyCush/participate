@@ -64,7 +64,7 @@ export default function PagePreview({ id }) {
 
   if (loading) return <main className="landing-main"><p className="muted">Loading…</p></main>;
   if (!user) return <main className="landing-main"><Login next={`#/preview/${id}`} /></main>;
-  if (!isPlatform && !can("events.manage")) return <main className="landing-main"><p className="error">You don't have permission to edit this page.</p></main>;
+  if (id === "site" ? !isPlatform : (!isPlatform && !can("events.manage"))) return <main className="landing-main"><p className="error">You don't have permission to edit this page.</p></main>;
   if (error && !ev) return <main className="landing-main"><p className="error">{error}</p></main>;
   if (!ev || !pg) return <main className="landing-main"><p className="muted">Loading…</p></main>;
 

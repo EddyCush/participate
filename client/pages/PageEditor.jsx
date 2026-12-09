@@ -118,9 +118,11 @@ function RowFields({ b, set, moveOut }) {
 }
 
 /** Public Page: edit the landing page registrants see for the active event, with a live preview. */
-export default function PageEditor() {
+export default function PageEditor({ site = false }) {
   const { user, can, loading, isPlatform, activeEvent, events, reloadEvents } = useAuth();
-  const ev = events.find((e) => e.id === activeEvent);
+  const [siteEv, setSiteEv] = useState(null);
+  useEffect(() => { if (site) api("/api/events/site").then(setSiteEv).catch(() => {}); }, [site]);
+  const ev = site ? siteEv : events.find((e) => e.id === activeEvent);
   const [pg, setPg] = useState(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -135,7 +137,7 @@ export default function PageEditor() {
     setHistory([]);
     if (!ev) return setPg(null);
     setPg({ ...ev.page, blocks: ev.page.blocks.map((b) => ({ ...b })) });
-  }, [activeEvent, events.length]);
+  }, [activeEvent, events.length, site, siteEv]);
 
   pgRef.current = pg;
   const send = usePageSync(ev?.id, {
@@ -147,8 +149,9 @@ export default function PageEditor() {
   useEffect(() => { if (changed.current && pg) { changed.current = false; send("state", { page: pg }); } }, [pg, send]);
 
   if (loading) return <p className="muted">Loading…</p>;
-  if (!user) return <Login next="#/admin/page" />;
-  if (!isPlatform && !can("events.manage")) return <p className="error">You don't have permission to edit the public page.</p>;
+  if (!user) return <Login next={site ? "#/platform/page" : "#/admin/page"} />;
+  if (site ? !isPlatform : (!isPlatform && !can("events.manage"))) return <p className="error">You don't have permission to edit the public page.</p>;
+  if (!ev && site) return <p className="muted">Loading…</p>;
   if (!ev) return <section><h1>Public Page</h1><p className="notice">Choose an event first. <a href="#/admin">Go to Events</a></p></section>;
   if (!pg) return <p className="muted">Loading…</p>;
 
@@ -171,7 +174,7 @@ export default function PageEditor() {
     setError("");
     try {
       await api(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { page: pg } });
-      await reloadEvents();
+      if (!site) await reloadEvents();
       setSaved(true);
       send("saved");
     } catch (err) {
@@ -185,9 +188,9 @@ export default function PageEditor() {
     <section>
       <div className="bar">
         <div>
-          <p className="small"><a href="#/admin">← Events</a></p>
-          <h1>Public Page · {ev.name}</h1>
-          <p className="muted small">What registrants see when they sign in. Open the live preview in a new tab to see changes as you make them, and to drag and remove blocks there. Nothing goes live until you save.</p>
+          <p className="small">{site ? <a href="#/platform">← Platform</a> : <a href="#/admin">← Events</a>}</p>
+          <h1>Public Page · {site ? "Participate (main page)" : ev.name}</h1>
+          <p className="muted small">{site ? "The home page of the whole system: what anyone sees when they open the web address and are not signed in." : "What registrants see when they sign in."} Open the live preview in a new tab to see changes as you make them, and to drag and remove blocks there. Nothing goes live until you save.</p>
         </div>
         <span className="btns nowrap">
           <a className="btn ghost" href={`#/preview/${ev.id}`} target="_blank" rel="noopener noreferrer">Live preview ↗</a>

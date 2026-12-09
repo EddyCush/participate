@@ -256,6 +256,12 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     spotsLeft: w.maxAttendees ? Math.max(0, w.maxAttendees - regCount(w)) : null,
   });
 
+  /** The main page of the whole system, shaped like an event so the same page editor and viewer work for it. */
+  const siteView = () => {
+    const site = { id: "site", orgId: "", name: "Participate", description: "Webinars and events, all in one place.", startsOn: "", endsOn: "", page: db.platform?.site?.page || {} };
+    const list = db.webinars.filter((w) => !orgOf(w.orgId)?.disabled && w.status !== "ended").map(publicWebinar).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)).slice(0, 30);
+    return { id: "site", orgId: "", orgName: "Participate", orgSlug: "", name: site.name, description: site.description, startsOn: "", endsOn: "", page: publicPage(site), questions: [], pages: [], forms: [], systemQuestions: [], webinars: list };
+  };
   const publicEvent = (e) => ({
     id: e.id, orgId: e.orgId, orgName: orgOf(e.orgId)?.name || "", orgSlug: orgOf(e.orgId)?.slug || "",
     name: e.name, description: e.description || "", startsOn: e.startsOn || "", endsOn: e.endsOn || "",
@@ -1132,6 +1138,20 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     }
 
     // ----- events (layer 3): groups of webinars inside an organisation -----
+    // The main Participate page (where people land at the bare web address) is edited like an event's public page.
+    if (m === "GET" && path === "/api/events/site") return send(res, 200, siteView());
+    if (m === "PATCH" && path === "/api/admin/events/site") {
+      if (!req.user) throw new HttpError(401, "Please sign in");
+      needPlat(req.user, "platform.manage_orgs");
+      const b = await readBody(req);
+      if (b.page !== undefined) {
+        if (!db.platform) db.platform = {};
+        db.platform.site = { page: cleanPage(b.page || {}) };
+        store.save();
+      }
+      return send(res, 200, siteView());
+    }
+
     if (m === "GET" && (p = path.match(/^\/api\/events\/([\w-]+)$/))) {
       const ev = eventOf(p[1]);
       if (!ev || orgOf(ev.orgId)?.disabled) throw new HttpError(404, "Event not found");

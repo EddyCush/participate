@@ -12,11 +12,11 @@ import Platform from "./pages/Platform.jsx";
 import OrgSettings from "./pages/OrgSettings.jsx";
 import DataHub from "./pages/DataHub.jsx";
 import Landing from "./pages/Landing.jsx";
-import PageEditor from "./pages/PageEditor.jsx";
 import Forms from "./pages/Forms.jsx";
 import Questions from "./pages/Questions.jsx";
 import Pages from "./pages/Pages.jsx";
 import PublicForm from "./pages/PublicForm.jsx";
+import PageEditor from "./pages/PageEditor.jsx";
 import PagePreview from "./pages/PagePreview.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
@@ -91,6 +91,7 @@ function Sidebar({ hash, open, onClose }) {
               <NavItem to="#/" icon="list" hash={hash}>Overview</NavItem>
               <NavItem to="#/platform" icon="bld" hash={hash}>Organisations</NavItem>
               <NavItem to="#/platform/staff" icon="shield" hash={hash}>Staff</NavItem>
+              <NavItem to="#/platform/page" icon="globe" hash={hash}>Public Page</NavItem>
             </>
           )}
           <button type="button" className={`nav-item nav-parent ${isPlatform ? "" : "first"}`} aria-expanded={orgOpen} onClick={() => setOrgOpen(!orgOpen)}>
@@ -159,6 +160,7 @@ function App() {
   else if (parts[0] === "admin" && parts[1] === "e" && parts[2]) page = <Admin key={parts[2]} eventId={parts[2]} />;
   else if (parts[0] === "o" && parts[1]) page = <Home key={parts[1]} orgSlug={parts[1]} />;
   else if (parts[0] === "platform" && parts[1] === "staff") page = <Users staff />;
+  else if (parts[0] === "platform" && parts[1] === "page") page = <PageEditor site />;
   else if (parts[0] === "platform") page = <Platform />;
   else if (parts[0] === "admin" && parts[1] === "users") page = <Users />;
   else if (parts[0] === "preview" && parts[1]) page = <PagePreview key={parts[1]} id={parts[1]} />;
@@ -171,11 +173,12 @@ function App() {
   else if (parts[0] === "admin") page = <Admin />;
   else if (parts[0] === "account") page = <Account />;
   else if (parts[0] === "login") page = user ? <Account /> : <Login />;
+  else if (!user && parts.length === 0) page = <Landing key="site" id="site" />;
   else page = <Home />;
 
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [hash]);
-  if ((parts[0] === "e" || parts[0] === "preview") && parts[1] && !loading) return page;
+  if (((parts[0] === "e" || parts[0] === "preview") && parts[1] || (!user && parts.length === 0)) && !loading) return page;
   return (
     <div className="shell">
       <Sidebar hash={hash} open={menu} onClose={() => setMenu(false)} />
