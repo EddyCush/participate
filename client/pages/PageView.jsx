@@ -44,6 +44,42 @@ function Countdown({ label, target }) {
   );
 }
 
+/** Click-to-edit text in the live preview. One line: edited right on the page. */
+function Ed({ value, onCommit, tag: Tag = "span", className, ph = "Click to edit" }) {
+  const cx = useContext(PageViewContext);
+  if (!cx.onText) return <Tag className={className}>{value}</Tag>;
+  return (
+    <Tag className={`${className || ""} ed`} contentEditable suppressContentEditableWarning spellCheck data-ph={ph}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+      onPaste={(e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\s+/g, " ")); }}
+      onBlur={(e) => { const v = e.currentTarget.textContent.trim(); if (v !== (value || "")) onCommit(v); }}>{value}</Tag>
+  );
+}
+/** Longer text: click it and a box opens showing the text with its formatting marks (**bold**, - bullets). */
+function EdArea({ value, onCommit, render, ph = "Click to add text" }) {
+  const cx = useContext(PageViewContext);
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState("");
+  if (!cx.onText) return render(value);
+  if (!edit) return <div className="ed-area" onClick={() => { setV(value || ""); setEdit(true); }}>{value ? render(value) : <p className="ed-empty">{ph}</p>}</div>;
+  return <textarea autoFocus className="ed-ta" value={v} rows={Math.max(3, v.split("\n").length + 1)} onChange={(e) => setV(e.target.value)} onBlur={() => { setEdit(false); if (v !== (value || "")) onCommit(v); }} />;
+}
+const rich = (t) => <Rich text={t} />;
+
+/** The "+" between blocks in the live preview, with the list of things you can add. */
+function Inserter({ beforeId, onAdd, types }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`inserter ${open ? "open" : ""}`}>
+      <button type="button" className="ins-btn" aria-label="Add a block here" title="Add a block here" onClick={() => setOpen(!open)}>+</button>
+      {open && <>
+        <div className="ins-back" onClick={() => setOpen(false)} />
+        <div className="ins-menu">{types.map(([k, label]) => <button type="button" key={k} onClick={() => { setOpen(false); onAdd(beforeId, k); }}>{label}</button>)}</div>
+      </>}
+    </div>
+  );
+}
+
 const SPACE = { none: 0, small: 8, medium: 18, large: 44 };
 /** Inline style for a block's box: its width, position and spacing. */
 const boxStyle = (b, inRow) => {
@@ -85,15 +121,15 @@ function Block({ b, ev, id, cellTools }) {
   const cx = useContext(PageViewContext);
   const T = ({ children }) => (children ? <h2 className="section">{children}</h2> : null);
   switch (b.type) {
-    case "heading": { const H = b.size || "h2"; return <H className={`land-h ${b.size} ${b.align === "center" ? "center" : ""}`} id={id}>{b.text}</H>; }
-    case "text": return <section id={id}><T>{b.title}</T>{safe(b.imageUrl) && <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" />}<Rich text={b.body} /></section>;
+    case "heading": { const H = b.size || "h2"; return <H className={`land-h ${b.size} ${b.align === "center" ? "center" : ""}`} id={id}><Ed value={b.text} ph="Heading" onCommit={(v) => cx.onText?.(b.id, { text: v })} /></H>; }
+    case "text": return <section id={id}><T>{b.title}</T>{safe(b.imageUrl) && <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" />}<EdArea value={b.body} render={rich} onCommit={(v) => cx.onText?.(b.id, { body: v })} /></section>;
     case "image": {
       const img = <img className="cover" src={safe(b.url)} alt={b.caption || ""} referrerPolicy="no-referrer" />;
       return <figure id={id} className={`land-fig ${b.width}`}>{safe(b.link) ? <a href={b.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
     }
     case "video": return <figure id={id} className="land-fig full">{safe(b.url) ? <div className="land-video"><iframe src={b.url} title={b.caption || "Video"} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div> : <p className="muted">Add a video link.</p>}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
-    case "button": return <p id={id} className={`land-btn ${b.align === "center" ? "center" : ""}`}><a className={`btn ${b.look === "outline" ? "ghost" : ""}`} style={BTN[b.size || "medium"]} href={safe(b.url) || undefined} target="_blank" rel="noopener noreferrer">{b.label || "Button"}</a></p>;
-    case "columns": return <div id={id} className="land-cols" style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cols.length)}, minmax(0, 1fr))` }}>{b.cols.map((c, i) => <div key={i}>{safe(c.imageUrl) && <img className="cover" src={c.imageUrl} alt="" referrerPolicy="no-referrer" />}{c.title && <h3>{c.title}</h3>}<Rich text={c.body} /></div>)}</div>;
+    case "button": return <p id={id} className={`land-btn ${b.align === "center" ? "center" : ""}`}><a className={`btn ${b.look === "outline" ? "ghost" : ""}`} style={BTN[b.size || "medium"]} href={safe(b.url) || undefined} target="_blank" rel="noopener noreferrer"><Ed value={b.label || "Button"} ph="Button" onCommit={(v) => cx.onText?.(b.id, { label: v })} /></a></p>;
+    case "columns": return <div id={id} className="land-cols" style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cols.length)}, minmax(0, 1fr))` }}>{b.cols.map((c, i) => <div key={i}>{safe(c.imageUrl) && <img className="cover" src={c.imageUrl} alt="" referrerPolicy="no-referrer" />}{c.title && <h3><Ed value={c.title} onCommit={(v) => cx.onText?.(b.id, { cols: b.cols.map((x, j) => (j === i ? { ...x, title: v } : x)) })} /></h3>}<EdArea value={c.body} render={rich} onCommit={(v) => cx.onText?.(b.id, { cols: b.cols.map((x, j) => (j === i ? { ...x, body: v } : x)) })} /></div>)}</div>;
     case "gallery": return <section id={id}><T>{b.title}</T><div className="land-gallery">{b.images.map((g, i) => { const img = <img src={safe(g.url)} alt={g.caption || ""} referrerPolicy="no-referrer" />; return <figure key={i}>{safe(g.link) ? <a href={g.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{g.caption && <figcaption className="muted small">{g.caption}</figcaption>}</figure>; })}</div></section>;
     case "speakers": return <section id={id}><T>{b.title}</T><div className="land-people">{b.people.map((p, i) => <div key={i} className="card person">{safe(p.photoUrl) ? <img src={p.photoUrl} alt="" referrerPolicy="no-referrer" /> : <span className="avatar big">{p.name.slice(0, 1)}</span>}<b>{p.name}</b>{p.role && <span className="muted small">{p.role}</span>}{p.bio && <p className="small">{p.bio}</p>}</div>)}</div></section>;
     case "agenda": return <section id={id}><T>{b.title}</T><ul className="land-agenda">{b.items.map((a, i) => <li key={i}><span className="time">{a.time}</span><div><b>{a.title}</b>{a.detail && <p className="muted small">{a.detail}</p>}</div></li>)}</ul></section>;
@@ -101,8 +137,8 @@ function Block({ b, ev, id, cellTools }) {
     case "faq": return <section id={id}><T>{b.title}</T>{b.items.map((f, i) => <details key={i} className="faq"><summary>{f.q}</summary><Rich text={f.a} /></details>)}</section>;
     case "contact": return <section id={id}><T>{b.title}</T><Rich text={b.text} />{b.email && <p><a href={`mailto:${b.email}`}>{b.email}</a></p>}</section>;
     case "banner": return <Banner id={id} cx={cx} />;
-    case "title": return cx.titleHidden ? null : <header id={id}><h1>{cx.title}</h1>{cx.sub && <p className="muted">{cx.sub}</p>}</header>;
-    case "intro": return <div id={id}><Rich text={cx.pg.intro || cx.ev.description} /></div>;
+    case "title": return cx.titleHidden ? null : <header id={id}><h1><Ed value={cx.title} onCommit={(v) => cx.onHeroEdit?.({ headline: v })} /></h1>{cx.sub && <p className="muted">{cx.sub}</p>}</header>;
+    case "intro": return <div id={id}><EdArea value={cx.pg.intro || cx.ev.description} render={rich} onCommit={(v) => cx.onHeroEdit?.({ intro: v })} /></div>;
     case "divider": return <hr id={id} className="land-hr" />;
     case "spacer": return <div id={id} style={{ height: { small: 12, medium: 32, large: 64 }[b.size || "medium"] }} />;
     case "webinars": return (
@@ -120,13 +156,13 @@ function Block({ b, ev, id, cellTools }) {
       const w = ws.find((x) => x.status === "live") || ws[0];
       const go = (u) => (/^#(webinars|\/[\w/-]*)?$/.test(u || "") ? u : safe(u));
       const click = (e, u) => { if (u === "#webinars") { e.preventDefault(); document.querySelector('.landing [data-type="webinars"]')?.scrollIntoView({ behavior: "smooth", block: "start" }); } };
-      const btn = (label, u, ghost) => label && <a className={`btn ${ghost ? "ghost" : ""}`} href={go(u) || undefined} onClick={(e) => click(e, u)}>{label}</a>;
+      const btn = (label, u, ghost, k) => label && <a className={`btn ${ghost ? "ghost" : ""}`} href={go(u) || undefined} onClick={(e) => click(e, u)}><Ed value={label} onCommit={(v) => cx.onText?.(b.id, { [k]: v })} /></a>;
       return (
         <section id={id} className="land-hero">
           <div className="lh-text">
-            <h1>{b.headline}</h1>
-            {b.text && <p className="muted">{b.text}</p>}
-            <div className="btns">{btn(b.btn1Label, b.btn1Url)}{btn(b.btn2Label, b.btn2Url, true)}</div>
+            <h1><Ed value={b.headline} onCommit={(v) => cx.onText?.(b.id, { headline: v })} /></h1>
+            <EdArea value={b.text} render={(t) => <p className="muted">{t}</p>} onCommit={(v) => cx.onText?.(b.id, { text: v })} />
+            <div className="btns">{btn(b.btn1Label, b.btn1Url, false, "btn1Label")}{btn(b.btn2Label, b.btn2Url, true, "btn2Label")}</div>
           </div>
           <div className="lh-card">
             {safe(b.imageUrl) ? <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" /> : (
@@ -166,7 +202,7 @@ function Block({ b, ev, id, cellTools }) {
 }
 
 /** The landing page itself. Used for the real page and for the live preview in the editor. */
-export default function PageView({ ev, page: pg, right, preview = false, onMove, onRemove, selectedId, onSelect, onHeroEdit }) {
+export default function PageView({ ev, page: pg, right, preview = false, onMove, onRemove, selectedId, onSelect, onHeroEdit, onText, onAdd, onDuplicate, addTypes }) {
   const root = useRef(null);
   const [open, setOpen] = useState(false);
   const pre = preview ? "pv-" : "";
@@ -241,6 +277,7 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
   const controls = (id) => onMove && (
     <>
       <button type="button" className="drag-handle" aria-label="Drag to move" title="Drag to move" onPointerDown={(e) => startDrag(e, id)}>⠿</button>
+      {onDuplicate && <button type="button" className="dup-btn" aria-label="Copy this block" title="Copy this block" onClick={(e) => { e.stopPropagation(); onDuplicate(id); }}>⧉</button>}
       {onRemove && <button type="button" className="remove-btn" aria-label="Remove" title="Remove" onClick={(e) => { e.stopPropagation(); onRemove(id); }}>✕</button>}
     </>
   );
@@ -258,7 +295,7 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
   const flat = pg.blocks.flatMap((b) => (b.type === "row" ? [b, ...(b.children || [])] : [b]));
   const heroSel = !!selectedId && flat.find((b) => b.id === selectedId)?.type === "banner";
   const titleHidden = !!(safe(pg.heroUrl) && pg.heroOverlay && flat.some((b) => b.type === "banner" && !b.hidden));
-  const cx = { pg, ev, title, sub, heroSel, onHeroEdit, titleHidden };
+  const cx = { pg, ev, title, sub, heroSel, onHeroEdit, titleHidden, onText };
 
   return (
     <PageViewContext.Provider value={cx}>
@@ -278,11 +315,15 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
 
       <div className="landing-main" id={`${pre}top`}>
         {entries.map(({ b }) => (
-          <div key={b.id} data-bi="1" data-bid={b.id} data-type={b.type} className={`land-block ${onMove ? "draggable" : ""} ${mark(b.id)}`} style={boxStyle(b, false)} onClickCapture={onSelect ? (e) => pick(e, b.id) : undefined}>
+          <Fragment key={b.id}>
+          {onAdd && <Inserter beforeId={b.id} onAdd={onAdd} types={addTypes} />}
+          <div data-bi="1" data-bid={b.id} data-type={b.type} className={`land-block ${onMove ? "draggable" : ""} ${mark(b.id)}`} style={boxStyle(b, false)} onClickCapture={onSelect ? (e) => pick(e, b.id) : undefined}>
             {controls(b.id)}
             <Block b={b} ev={ev} id={`${pre}b-${b.id}`} cellTools={onMove ? { cls: mark, controls } : undefined} />
           </div>
+          </Fragment>
         ))}
+        {onAdd && <Inserter beforeId={null} onAdd={onAdd} types={addTypes} />}
         {drag?.over?.end && <div className="drop-end" />}
       </div>
 

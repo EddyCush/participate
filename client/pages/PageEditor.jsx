@@ -10,7 +10,7 @@ import { uid, move, totalBlocks, usePageSync } from "./pageOps.js";
 
 const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso); const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 
-const TYPES = {
+export const TYPES = {
   heading: ["Heading", () => ({ text: "Heading", size: "h2", align: "left" })],
   text: ["Text", () => ({ title: "", body: "", imageUrl: "" })],
   image: ["Image", () => ({ url: "", caption: "", link: "", width: "full" })],
@@ -55,7 +55,7 @@ function Items({ list, blank, max, onChange, render, add }) {
   );
 }
 
-function BlockFields({ b, set, moveOut }) {
+export function BlockFields({ b, set, moveOut }) {
   const pc = useContext(PageEditContext);
   const t = (k, label, extra = {}) => <Field label={label}><input value={b[k] || ""} onChange={(e) => set({ [k]: e.target.value })} {...extra} /></Field>;
   const area = (k, label, rows = 4) => <Field label={label} hint="Blank line = new paragraph. Use - for bullets, **bold**, *italic*, [text](https://link)."><textarea rows={rows} value={b[k] || ""} onChange={(e) => set({ [k]: e.target.value })} /></Field>;

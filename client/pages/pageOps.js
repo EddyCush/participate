@@ -82,3 +82,16 @@ export function usePageSync(eventId, handlers) {
   }, [eventId]);
   return useCallback((type, extra = {}) => chan.current?.postMessage({ type, from: me.current, ...extra }), []);
 }
+
+/** Put a new block before the block with this id (or at the end when beforeId is empty). */
+export const insertBefore = (blocks, beforeId, nb) => { const i = beforeId ? blocks.findIndex((b) => b.id === beforeId) : -1; return i < 0 ? [...blocks, nb] : [...blocks.slice(0, i), nb, ...blocks.slice(i)]; };
+const cloneDeep = (b) => ({ ...JSON.parse(JSON.stringify(b)), id: uid(), ...(b.children ? { children: b.children.map(cloneDeep) } : {}) });
+/** Copy a block (top level or inside a row) and put the copy right after it. Returns { blocks, id }. */
+export const duplicateBlock = (blocks, id) => {
+  const l = findLoc(blocks, id);
+  if (!l) return { blocks, id: null };
+  if (l.ci === null) { const c = cloneDeep(blocks[l.i]); return { blocks: [...blocks.slice(0, l.i + 1), c, ...blocks.slice(l.i + 1)], id: c.id }; }
+  const row = blocks[l.i]; const c = cloneDeep(row.children[l.ci]);
+  const children = [...row.children.slice(0, l.ci + 1), c, ...row.children.slice(l.ci + 1)];
+  return { blocks: blocks.map((b, j) => (j === l.i ? { ...row, children, perRow: Math.min(4, Math.max(row.perRow || 2, children.length)) } : b)), id: c.id };
+};

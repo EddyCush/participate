@@ -5,7 +5,11 @@ import Login from "./Login.jsx";
 import PageView from "./PageView.jsx";
 import BlockStyle from "./BlockStyle.jsx";
 import HeroControls from "./HeroControls.jsx";
-import { moveItem, removeById, updateBlock, getBlock, totalBlocks, usePageSync } from "./pageOps.js";
+import { moveItem, removeById, updateBlock, getBlock, totalBlocks, usePageSync, uid, insertBefore, duplicateBlock } from "./pageOps.js";
+import { TYPES, BlockFields } from "./PageEditor.jsx";
+import { PageEditContext } from "./pageCtx.js";
+
+const ADD_TYPES = Object.entries(TYPES).filter(([k]) => k !== "row").map(([k, v]) => [k, v[0]]);
 
 /** Live preview in its own tab. Drag and remove here, and the editor tab follows (and the other way round). */
 export default function PagePreview({ id }) {
@@ -13,7 +17,7 @@ export default function PagePreview({ id }) {
   const [ev, setEv] = useState(null);
   const [pg, setPg] = useState(null);
   const [error, setError] = useState("");
-  const [phone, setPhone] = useState(false);
+  const [device, setDevice] = useState("desktop");
   const [history, setHistory] = useState([]);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,6 +50,14 @@ export default function PagePreview({ id }) {
   const editPage = useCallback((patch) => { changed.current = true; setSaved(false); setPg({ ...pgRef.current, ...patch }); }, []);
   const undo = () => { const last = history[history.length - 1]; if (!last) return; setHistory(history.slice(0, -1)); changed.current = true; setSaved(false); setPg({ ...pg, blocks: last }); };
 
+  const onText = useCallback((id, patch) => apply(updateBlock(pgRef.current.blocks, id, patch)), [apply]);
+  const onAdd = useCallback((beforeId, type) => {
+    const nb = { id: uid(), type, hidden: false, menuLabel: "", ...TYPES[type][1]() };
+    apply(insertBefore(pgRef.current.blocks, beforeId, nb));
+    setSelectedId(nb.id);
+  }, [apply]);
+  const onDuplicate = useCallback((id) => { const r = duplicateBlock(pgRef.current.blocks, id); if (r.id) { apply(r.blocks); setSelectedId(r.id); } }, [apply]);
+
   async function save() {
     setBusy(true);
     setError("");
@@ -71,17 +83,16 @@ export default function PagePreview({ id }) {
   return (
     <div className="preview-tab">
       <div className="preview-bar sticky">
-        <span>Live preview · drag <b>⠿</b> onto another block to put them on one line · click a block to size it{linked ? " · linked to the editor" : ""}</span>
+        <span>Click any text to edit it · <b>+</b> between blocks adds one · drag <b>⠿</b> to move · <b>⧉</b> copies{linked ? " · linked to the editor" : ""}</span>
         <span className="btns">
           {error && <span className="error">{error}</span>}
           {history.length > 0 && <button type="button" className="btn small ghost" onClick={undo}>Undo</button>}
-          <button type="button" className={`btn small ${phone ? "ghost" : ""}`} onClick={() => setPhone(false)}>Desktop</button>
-          <button type="button" className={`btn small ${phone ? "" : "ghost"}`} onClick={() => setPhone(true)}>Phone</button>
+          {[["desktop", "Computer"], ["tablet", "Tablet"], ["phone", "Phone"]].map(([k, l]) => <button key={k} type="button" className={`btn small ${device === k ? "" : "ghost"}`} onClick={() => setDevice(k)}>{l}</button>)}
           <button type="button" className="btn small" disabled={busy} onClick={save}>{busy ? "Saving…" : saved ? "Saved ✓" : "Save"}</button>
         </span>
       </div>
-      <div className={`preview-frame ${phone ? "phone" : ""}`}>
-        <PageView ev={ev} page={pg} preview selectedId={selected?.id} onSelect={setSelectedId} onHeroEdit={editPage}
+      <div className={`preview-frame ${device}`}>
+        <PageView ev={ev} page={pg} preview selectedId={selected?.id} onSelect={setSelectedId} onHeroEdit={editPage} onText={onText} onAdd={onAdd} onDuplicate={onDuplicate} addTypes={ADD_TYPES}
           onMove={(src, dest) => apply(moveItem(pg.blocks, src, dest))}
           onRemove={(id) => { if (id === selectedId) setSelectedId(null); apply(removeById(pg.blocks, id)); }}
           right={<a href="#/account" onClick={(e) => e.preventDefault()}>{user.firstName || user.name}</a>} />
@@ -92,6 +103,11 @@ export default function PagePreview({ id }) {
           {selected.type === "banner" && <HeroControls pg={pg} edit={editPage} />}
           {selected.type === "title" && <label>Headline<input value={pg.headline} onChange={(e) => editPage({ headline: e.target.value })} maxLength={120} placeholder={ev.name} /></label>}
           {selected.type === "intro" && <label>Introduction<textarea rows={3} value={pg.intro} onChange={(e) => editPage({ intro: e.target.value })} maxLength={2000} /></label>}
+          {!["row", "banner", "title", "intro"].includes(selected.type) && (
+            <details className="style-details" open><summary>Content (pictures, links and other settings)</summary>
+              <PageEditContext.Provider value={{ pg, edit: editPage }}><div className="form"><BlockFields b={selected} set={(patch) => apply(updateBlock(pg.blocks, selected.id, patch))} moveOut={() => {}} /></div></PageEditContext.Provider>
+            </details>
+          )}
           <BlockStyle b={selected} set={(patch) => apply(updateBlock(pg.blocks, selected.id, patch))} />
         </div>
       )}
