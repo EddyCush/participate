@@ -92,15 +92,15 @@ export default function DataHub({ webinarId }) {
       <ul className="stats">
         <li><b>{rows.length}</b><span>Registrations</span></li>
         <li><b>{unique}</b><span>Unique people</span></li>
-        <li><b>{data.webinars.length}</b><span>Shows in this event</span></li>
+        <li><b>{data.webinars.filter((w) => !w.id.startsWith("form:")).length}</b><span>Shows in this event</span></li>
       </ul>
       <div className="filters">
         <input type="search" placeholder="Search registrations…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={show} onChange={(e) => setShow(e.target.value)} aria-label="Show"><option value="">All shows</option>{data.webinars.map((w) => <option key={w.id} value={w.id}>{w.title}</option>)}</select>
+        <select value={show} onChange={(e) => setShow(e.target.value)} aria-label="Show"><option value="">All shows and forms</option>{data.webinars.map((w) => <option key={w.id} value={w.id}>{w.title}</option>)}</select>
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}<th>Email</th><th>Show</th><th>Registered</th><th></th></tr></thead>
+          <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}<th>Email</th><th>Show / form</th><th>Registered</th><th></th></tr></thead>
           <tbody>
             {rows.map((r, i) => { return <tr key={i}>{columns.map((c) => <td key={c}>{answer(r, c) || "–"}</td>)}<td>{r.email}</td><td>{r.webinar}</td><td>{fmtDate(r.at)}</td><td>{r.canEdit && <button className="btn small ghost" onClick={() => setEditing(r)}>Edit</button>}</td></tr>; })}
             {rows.length === 0 && <tr><td colSpan={4 + columns.length} className="muted">{!ready ? "Loading…" : data.rows.length ? "No registrations match." : "No registrations yet."}</td></tr>}

@@ -801,4 +801,13 @@ test("every form gets its own public web address that anyone can fill in", async
   assert.equal(csv.status, 200);
   assert.match(String(csv.text ?? csv.json), /Ann/);
   assert.equal((await host.c.call(`/api/admin/forms/${forms[0].id}/responses`)).json.count, 1);
+  // the person shows up in the Data Hub of the form's event, even with no webinar
+  const hub = (await host.c.call(`/api/admin/registrations?event=${ev.id}`)).json;
+  assert.equal(hub.rows.length, 1);
+  assert.equal(hub.rows[0].email, "a@x.com");
+  assert.equal(hub.rows[0].firstName, "Ann");
+  assert.equal(hub.rows[0].webinar, "Form: Survey");
+  const src = hub.webinars.find((w) => w.id === hub.rows[0].webinarId);
+  assert.ok(src.regFields.some((f) => f.label === "Job"));
+  assert.equal(hub.rows[0].answers["sys-job"], "Dev");
 });

@@ -1198,7 +1198,22 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           const w = byId.get(r.webinarId);
           return { id: r.id, canEdit: canManage(req.user, w), name: r.name, firstName: r.firstName ?? splitName(r.name).firstName, lastName: r.lastName ?? splitName(r.name).lastName, email: r.email, answers: r.answers || {}, at: r.at, webinarId: w.id, webinar: w.title, startsAt: w.startsAt, eventId: w.eventId || null, event: w.eventId ? eventOf(w.eventId)?.name || "" : "", orgId: w.orgId, org: orgOf(w.orgId)?.name || "" };
         }).sort((a, b) => new Date(b.at) - new Date(a.at));
-        return send(res, 200, { rows, webinars: ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: fieldsOf(w).filter((f) => !f.core) })) });
+        // People who filled in a form on its own web address are registrants of that form's event too.
+        const sources = ws.map((w) => ({ id: w.id, title: w.title, startsAt: w.startsAt, status: w.status, eventId: w.eventId || null, regFields: fieldsOf(w).filter((f) => !f.core) }));
+        for (const ev of db.events) {
+          if ((orgId && ev.orgId !== orgId) || (evq && ev.id !== evq) || !has(req.user, "registrants.view", ev.orgId)) continue;
+          if (!isPlatformRole(req.user.role) && req.user.orgId !== ev.orgId) continue;
+          const te = teamEmails(ev.orgId);
+          for (const form of ev.forms || []) {
+            const sid = `form:${form.id}`;
+            const mine = (db.formResponses || []).filter((r) => r.formId === form.id && !(r.email && te.has(r.email)));
+            if (!mine.length && !evq) continue;
+            sources.push({ id: sid, title: `Form: ${form.name}`, startsAt: "", status: "form", eventId: ev.id, regFields: fieldsOf({ eventId: ev.id, formId: form.id }).filter((f) => !f.core) });
+            for (const r of mine) rows.push({ id: r.id, canEdit: false, name: [r.firstName, r.lastName].filter(Boolean).join(" "), firstName: r.firstName || "", lastName: r.lastName || "", email: r.email || "", answers: r.answers || {}, at: r.at, webinarId: sid, webinar: `Form: ${form.name}`, startsAt: "", eventId: ev.id, event: ev.name, orgId: ev.orgId, org: orgOf(ev.orgId)?.name || "" });
+          }
+        }
+        rows.sort((a, b) => new Date(b.at) - new Date(a.at));
+        return send(res, 200, { rows, webinars: sources });
       }
 
       // Edit one registration record (all of its data).
