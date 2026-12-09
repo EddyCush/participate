@@ -5,7 +5,7 @@ import { useAuth } from "../auth.jsx";
 export default function Login({ next = "#/" }) {
   const { needsSetup, orgs, refresh } = useAuth();
   const signupOrgs = orgs.filter((o) => o.allowSignup);
-  const [orgId, setOrgId] = useState(() => signupOrgs.find((o) => location.hash.startsWith(`#/o/${o.slug}`))?.id || signupOrgs[0]?.id || "");
+  const [orgId, setOrgId] = useState(() => signupOrgs.find((o) => (window.__route || location.hash).startsWith(`#/o/${o.slug}`))?.id || signupOrgs[0]?.id || "");
   const [mode, setMode] = useState(needsSetup ? "setup" : "login");
   const [f, setF] = useState({ firstName: "", lastName: "", email: "", password: "", setupToken: "" });
   const [error, setError] = useState("");

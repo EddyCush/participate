@@ -20,10 +20,29 @@ import PagePreview from "./pages/PagePreview.jsx";
 import { AuthProvider, useAuth } from "./auth.jsx";
 import { Icon } from "./icons.jsx";
 
+// The address bar only ever shows the bare web address. The real route is kept in
+// memory (and in sessionStorage so a refresh returns to the same page).
+function readRoute() {
+  let h = location.hash;
+  if (!h) {
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      if (nav && nav.type === "reload") h = sessionStorage.getItem("route") || "";
+    } catch {}
+  }
+  return h || "#/";
+}
+function maskUrl(h) {
+  window.__route = h;
+  try { sessionStorage.setItem("route", h); } catch {}
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+}
+
 function useHash() {
-  const [hash, setHash] = useState(location.hash || "#/");
+  const [hash, setHash] = useState(() => { const h = readRoute(); window.__route = h; return h; });
   useEffect(() => {
-    const on = () => setHash(location.hash || "#/");
+    maskUrl(hash);
+    const on = () => { const h = location.hash || "#/"; setHash(h); maskUrl(h); };
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
