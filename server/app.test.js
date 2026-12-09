@@ -817,3 +817,26 @@ test("every form gets its own public web address that anyone can fill in", async
   assert.equal(hub2.rows[0].answers["sys-job"], "Chef");
   assert.equal((await anon.call(`/api/admin/form-responses/${hub.rows[0].id}`, { method: "PATCH", body: { firstName: "X" } })).status, 401);
 });
+
+test("the Country question is a drop-down of the ISO 3166-1 list", async () => {
+  const host = await makeUser("host", "Ctry");
+  const ev = (await host.c.call("/api/admin/events", { method: "POST", body: { name: "World" } })).json;
+  const c = ev.systemQuestions.find((q) => q.id === "sys-country");
+  assert.equal(c.type, "choice");
+  assert.equal(c.options.length, 249);
+  assert.ok(c.options.includes("United Kingdom") && c.options.includes("Japan"));
+  // organisers can rename it or make it required, but the list stays
+  const upd = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { sysQuestions: { "sys-country": { label: "Country of residence", type: "text", options: ["A", "B"], required: true } } } })).json;
+  const c2 = upd.systemQuestions.find((q) => q.id === "sys-country");
+  assert.equal(c2.label, "Country of residence");
+  assert.equal(c2.type, "choice");
+  assert.equal(c2.options.length, 249);
+  const pages = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { pages: [{ name: "P", questionIds: ["sys-country"] }] } })).json.pages;
+  const forms = (await host.c.call(`/api/admin/events/${ev.id}`, { method: "PATCH", body: { forms: [{ name: "F", pageIds: [pages[0].id] }] } })).json.forms;
+  const anon = newClient();
+  const pub = (await anon.call(`/api/forms/${forms[0].id}`)).json;
+  assert.equal(pub.regFields[0].type, "choice");
+  const send = (v) => anon.call(`/api/forms/${forms[0].id}/submit`, { method: "POST", body: { answers: { "sys-country": v } } });
+  assert.equal((await send("Atlantis")).status, 400);
+  assert.equal((await send("United Kingdom")).status, 200);
+});

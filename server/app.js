@@ -1,3 +1,4 @@
+import { COUNTRIES } from "./countries.js";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
@@ -183,9 +184,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const regCount = (w) => orgRegs(w).length;
   /** Standard questions every event has. First name, last name and email map onto the registrant itself (core); a form only asks them if its creator adds them. */
   const SYSTEM_QUESTIONS = [["firstname", "First Name", 1], ["lastname", "Last Name", 1], ["job", "Job"], ["company", "Company"], ["country", "Country"], ["email", "Email Address", 1], ["county", "County"], ["state", "State"], ["postcode", "Post Code"], ["address1", "Address 1"], ["address2", "Address 2"], ["address3", "Address 3"], ["website", "Website"], ["city", "City"], ["title", "Title"], ["phone1", "Phone 1"], ["phone2", "Phone 2"]]
-    .map(([k, label, core]) => ({ id: `sys-${k}`, label, type: "text", options: [], required: false, system: true, core: !!core }));
+    .map(([k, label, core]) => (k === "country"
+      ? { id: `sys-${k}`, label, type: "choice", options: COUNTRIES, required: false, system: true, core: false, fixedOptions: true } // always the ISO 3166-1 list
+      : { id: `sys-${k}`, label, type: "text", options: [], required: false, system: true, core: !!core }));
   /** The standard questions for an event, with any edits the organiser has made. */
-  const sysList = (ev) => SYSTEM_QUESTIONS.map((q) => ({ ...q, ...((ev?.sysQuestions || {})[q.id] || {}) }));
+  const sysList = (ev) => SYSTEM_QUESTIONS.map((q) => ({ ...q, ...((ev?.sysQuestions || {})[q.id] || {}), ...(q.fixedOptions ? { type: q.type, options: q.options, fixedOptions: true } : {}) }));
   const sysById = (id, ev) => sysList(ev).find((q) => q.id === id);
   /** The registration questions a webinar asks: from its chosen form (built under Connecting), else its own custom list. */
   /** The question ids a form asks, in order: the questions of its pages (duplicates dropped), or, on older forms, its own list. */
@@ -385,9 +388,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const q = b.sysQuestions?.[base.id];
         if (!q) continue;
         const label = clip(q.label, 120) || base.label;
-        const type = base.core ? "text" : ["text", "longtext", "choice"].includes(q.type) ? q.type : "text";
-        const options = type === "choice" ? (Array.isArray(q.options) ? q.options : []).map((o) => clip(o, 80)).filter(Boolean).slice(0, 20) : [];
-        if (type === "choice" && options.length < 2) throw new HttpError(400, `"${label}" needs at least two options`);
+        const type = base.fixedOptions ? "choice" : base.core ? "text" : ["text", "longtext", "choice"].includes(q.type) ? q.type : "text";
+        const options = base.fixedOptions ? [] : type === "choice" ? (Array.isArray(q.options) ? q.options : []).map((o) => clip(o, 80)).filter(Boolean).slice(0, 20) : [];
+        if (type === "choice" && !base.fixedOptions && options.length < 2) throw new HttpError(400, `"${label}" needs at least two options`);
         out[base.id] = { label, type, options, required: !base.core && !!q.required };
       }
       ev.sysQuestions = out;

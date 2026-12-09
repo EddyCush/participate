@@ -78,8 +78,9 @@ export default function Questions() {
           <label>Question<input value={draft.label} maxLength={120} onChange={(e) => set({ label: e.target.value })} autoFocus={draft.isNew} /></label>
           {!core && (
             <>
-              <label>Answer type<select value={draft.type} onChange={(e) => set({ type: e.target.value })}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-              {draft.type === "choice" && <label>Options, one per line<textarea rows={5} value={draft.optionsText} onChange={(e) => set({ optionsText: e.target.value })} /></label>}
+              {draft.fixedOptions && <p className="hint">Shown as a drop-down menu of every country in the ISO 3166-1 list.</p>}
+              {!draft.fixedOptions && <label>Answer type<select value={draft.type} onChange={(e) => set({ type: e.target.value })}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+              {!draft.fixedOptions && draft.type === "choice" && <label>Options, one per line<textarea rows={5} value={draft.optionsText} onChange={(e) => set({ optionsText: e.target.value })} /></label>}
               <label className="check"><input type="checkbox" checked={!!draft.required} onChange={(e) => set({ required: e.target.checked })} /> Required</label>
             </>
           )}
