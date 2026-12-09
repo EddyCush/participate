@@ -258,7 +258,11 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
 
   /** The main page of the whole system, shaped like an event so the same page editor and viewer work for it. */
   const siteView = () => {
-    const site = { id: "site", orgId: "", name: "Participate", description: "Webinars and events, all in one place.", startsOn: "", endsOn: "", page: db.platform?.site?.page || {} };
+    const fresh = { arranged: true, blocks: [
+      { id: "hero", type: "hero", headline: "Your next webinar is one click away", text: "Find an event, register, and join live with chat and questions. No downloads.", btn1Label: "Find a webinar", btn1Url: "#webinars", btn2Label: "Sign in", btn2Url: "#/login", imageUrl: "" },
+      { id: "webinars", type: "webinars", title: "Upcoming webinars", menuLabel: "Webinars" },
+    ] };
+    const site = { id: "site", orgId: "", name: "Participate", description: "Webinars and events, all in one place.", startsOn: "", endsOn: "", page: db.platform?.site?.page || fresh };
     const list = db.webinars.filter((w) => !orgOf(w.orgId)?.disabled && w.status !== "ended").map(publicWebinar).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)).slice(0, 30);
     return { id: "site", orgId: "", orgName: "Participate", orgSlug: "", name: site.name, description: site.description, startsOn: "", endsOn: "", page: publicPage(site), questions: [], pages: [], forms: [], systemQuestions: [], webinars: list };
   };
@@ -305,7 +309,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     const need = (v, msg) => { if (!v) throw new HttpError(400, msg); return v; };
     const accent = clip(pg.accent, 7);
     if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) throw new HttpError(400, "Accent colour must look like #8b7cff");
-    const TYPES = ["heading", "text", "image", "video", "button", "columns", "gallery", "speakers", "agenda", "countdown", "faq", "contact", "divider", "spacer", "webinars", "banner", "title", "intro", "row"];
+    const TYPES = ["heading", "text", "image", "video", "button", "columns", "gallery", "speakers", "agenda", "countdown", "faq", "contact", "divider", "spacer", "webinars", "banner", "title", "intro", "hero", "row"];
     const block = (x, depth = 0) => {
       const type = pick(x?.type, TYPES, "");
       if (!type) throw new HttpError(400, "Unknown block type");
@@ -336,6 +340,10 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         const email = clip(x.email, 120);
         if (email && !EMAIL.test(email)) throw new HttpError(400, "Please enter a valid contact email");
         Object.assign(o, { title: clip(x.title, 80), text: clip(x.text, 500), email });
+      }
+      if (type === "hero") {
+        const go = (v, label) => { const u = clip(v, 500); if (/^#(webinars|\/[\w/-]{0,80})?$/.test(u)) return u; return link(u, label); }; // an inside link (#webinars, #/login) or a full https address
+        Object.assign(o, { headline: need(clip(x.headline, 120), "The hero needs a headline"), text: clip(x.text, 400), btn1Label: clip(x.btn1Label, 40), btn1Url: go(x.btn1Url, "First button link"), btn2Label: clip(x.btn2Label, 40), btn2Url: go(x.btn2Url, "Second button link"), imageUrl: link(x.imageUrl, "Hero image") });
       }
       if (type === "spacer") o.size = pick(x.size, ["small", "medium", "large"], "medium");
       if (type === "webinars") o.title = clip(x.title, 80) || "Webinars";

@@ -115,6 +115,32 @@ function Block({ b, ev, id, cellTools }) {
         )}
       </section>
     );
+    case "hero": {
+      const ws = (ev.webinars || []).filter((w) => w.status !== "ended");
+      const w = ws.find((x) => x.status === "live") || ws[0];
+      const go = (u) => (/^#(webinars|\/[\w/-]*)?$/.test(u || "") ? u : safe(u));
+      const click = (e, u) => { if (u === "#webinars") { e.preventDefault(); document.querySelector('.landing [data-type="webinars"]')?.scrollIntoView({ behavior: "smooth", block: "start" }); } };
+      const btn = (label, u, ghost) => label && <a className={`btn ${ghost ? "ghost" : ""}`} href={go(u) || undefined} onClick={(e) => click(e, u)}>{label}</a>;
+      return (
+        <section id={id} className="land-hero">
+          <div className="lh-text">
+            <h1>{b.headline}</h1>
+            {b.text && <p className="muted">{b.text}</p>}
+            <div className="btns">{btn(b.btn1Label, b.btn1Url)}{btn(b.btn2Label, b.btn2Url, true)}</div>
+          </div>
+          <div className="lh-card">
+            {safe(b.imageUrl) ? <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" /> : (
+              <a className="card" href={w ? `#/w/${w.id}` : undefined}>
+                <div className="lh-art">{w && <StatusBadge status={w.status} />}</div>
+                <b className="lh-title">{w ? w.title : "Your next webinar will appear here"}</b>
+                <span className="muted">{w ? `${fmtDate(w.startsAt)}${w.host ? ` · ${w.host}` : ""}` : "Webinars show up as soon as one is scheduled."}</span>
+                {w && <span className="btn lh-join">{w.status === "live" ? "Join now" : "Register"}</span>}
+              </a>
+            )}
+          </div>
+        </section>
+      );
+    }
     case "row": {
       const n = Math.min(4, Math.max(1, b.perRow || 2));
       const inline = b.layout === "inline";

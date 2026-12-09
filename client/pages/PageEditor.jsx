@@ -23,6 +23,7 @@ const TYPES = {
   countdown: ["Countdown", () => ({ label: "Starts in", target: "" })],
   faq: ["FAQ", () => ({ title: "FAQ", items: [] })],
   contact: ["Contact", () => ({ title: "Contact", text: "", email: "" })],
+  hero: ["Hero: headline, buttons and featured webinar", () => ({ headline: "Your next webinar is one click away", text: "Find an event, register, and join live with chat and questions. No downloads.", btn1Label: "Find a webinar", btn1Url: "#webinars", btn2Label: "Sign in", btn2Url: "#/login", imageUrl: "" })],
   banner: ["Banner image (crop and adjust)", () => ({})],
   title: ["Headline and dates", () => ({})],
   intro: ["Introduction text", () => ({})],
@@ -75,6 +76,7 @@ function BlockFields({ b, set, moveOut }) {
     case "banner": return pc ? <HeroControls pg={pc.pg} edit={pc.edit} /> : null;
     case "title": return pc ? <Field label="Headline" hint="Shown with the event name and dates underneath."><input value={pc.pg.headline} onChange={(e) => pc.edit({ headline: e.target.value })} maxLength={120} /></Field> : null;
     case "intro": return pc ? <Field label="Introduction" hint="Blank line = new paragraph. Use - for bullets, **bold**, *italic*, [text](https://link)."><textarea rows={4} value={pc.pg.intro} onChange={(e) => pc.edit({ intro: e.target.value })} maxLength={2000} /></Field> : null;
+    case "hero": return <>{t("headline", "Headline", { maxLength: 120 })}<Field label="Text"><textarea rows={3} maxLength={400} value={b.text || ""} onChange={(e) => set({ text: e.target.value })} /></Field>{t("btn1Label", "First button label", { maxLength: 40 })}{t("btn1Url", "First button link", { placeholder: "#webinars, #/login or https://…" })}{t("btn2Label", "Second button label (optional)", { maxLength: 40 })}{t("btn2Url", "Second button link", { placeholder: "#/login or https://…" })}<Field label="Picture on the right (optional)" hint="Leave empty to show the live or next webinar instead."><ImageInput value={b.imageUrl} onChange={(v) => set({ imageUrl: v })} /></Field></>;
     case "webinars": return t("title", "Title");
     case "row": return <RowFields b={b} set={set} moveOut={moveOut} />;
     default: return null;

@@ -846,10 +846,13 @@ test("the main Participate page is public and only platform staff can edit it", 
   const site = (await anon.call("/api/events/site")).json;
   assert.equal(site.id, "site");
   assert.ok(site.page.blocks.some((b) => b.type === "webinars"));
+  assert.equal(site.page.blocks[0].type, "hero");
   const page = { ...site.page, headline: "Welcome to Participate", blocks: site.page.blocks };
   assert.equal((await anon.call("/api/admin/events/site", { method: "PATCH", body: { page } })).status, 401);
   assert.equal((await oa.call("/api/admin/events/site", { method: "PATCH", body: { page } })).status, 403);
   const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page } });
   assert.equal(r.status, 200, r.text);
   assert.equal((await anon.call("/api/events/site")).json.page.headline, "Welcome to Participate");
+  const bad = { ...page, blocks: [{ type: "hero", headline: "H", btn1Label: "Go", btn1Url: "javascript:alert(1)" }] };
+  assert.equal((await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: bad } })).status, 400);
 });
