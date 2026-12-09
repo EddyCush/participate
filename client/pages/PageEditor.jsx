@@ -186,6 +186,16 @@ export default function PageEditor({ site = false }) {
     }
   }
 
+  async function resetSite() {
+    if (!window.confirm("Reset the home page to the original design? Your changes to it will be lost.")) return;
+    setBusy(true); setError("");
+    try {
+      await api("/api/admin/events/site", { method: "PATCH", body: { reset: true } });
+      setSiteEv(await api("/api/events/site"));
+      send("saved");
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+
   return (
     <section>
       <div className="bar">
@@ -195,6 +205,7 @@ export default function PageEditor({ site = false }) {
           <p className="muted small">{site ? "The home page of the whole system: what anyone sees when they open the web address and are not signed in." : "What registrants see when they sign in."} Open the live preview in a new tab to see changes as you make them, and to drag and remove blocks there. Nothing goes live until you save.</p>
         </div>
         <span className="btns nowrap">
+          {site && <button type="button" className="btn ghost" disabled={busy} onClick={resetSite}>Reset to original</button>}
           <a className="btn ghost" href={`#/preview/${ev.id}`} target="_blank" rel="noopener noreferrer">Live preview ↗</a>
           <a className="btn ghost" href={`#/e/${ev.id}`} target="_blank" rel="noopener noreferrer">View page ↗</a>
         </span>

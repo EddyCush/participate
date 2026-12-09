@@ -1152,7 +1152,10 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (!req.user) throw new HttpError(401, "Please sign in");
       needPlat(req.user, "platform.manage_orgs");
       const b = await readBody(req);
-      if (b.page !== undefined) {
+      if (b.reset === true) {
+        if (db.platform) delete db.platform.site;
+        store.save();
+      } else if (b.page !== undefined) {
         if (!db.platform) db.platform = {};
         db.platform.site = { page: cleanPage(b.page || {}) };
         store.save();
