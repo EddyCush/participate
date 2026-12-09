@@ -81,7 +81,7 @@ export default function PagePreview({ id }) {
   if (!ev || !pg) return <main className="landing-main"><p className="muted">Loading…</p></main>;
 
   return (
-    <div className="preview-tab">
+    <div className={`preview-tab ${selected ? "has-inspector" : ""}`}>
       <div className="preview-bar sticky">
         <span>Click any text to edit it · <b>+</b> between blocks adds one · drag <b>⠿</b> to move · <b>⧉</b> copies{linked ? " · linked to the editor" : ""}</span>
         <span className="btns">
@@ -99,7 +99,7 @@ export default function PagePreview({ id }) {
       </div>
       {selected && (
         <div className={`inspector ${selected.type === "banner" ? "hero-inspector" : ""}`}>
-          <div className="blk-head"><b>{selected.type === "row" ? "Row" : selected.label || selected.title || selected.text || selected.type}: size and spacing</b><button type="button" className="btn small ghost" onClick={() => setSelectedId(null)}>Done</button></div>
+          <div className="blk-head"><b>{selected.type === "row" ? "Row" : TYPES[selected.type]?.[0] || selected.type}: edit</b><button type="button" className="btn small ghost" onClick={() => setSelectedId(null)}>Done</button></div>
           {selected.type === "banner" && <HeroControls pg={pg} edit={editPage} />}
           {selected.type === "title" && <label>Headline<input value={pg.headline} onChange={(e) => editPage({ headline: e.target.value })} maxLength={120} placeholder={ev.name} /></label>}
           {selected.type === "intro" && <label>Introduction<textarea rows={3} value={pg.intro} onChange={(e) => editPage({ intro: e.target.value })} maxLength={2000} /></label>}
