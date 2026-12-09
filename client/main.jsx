@@ -41,13 +41,15 @@ function maskUrl(h) {
 
 function useHash() {
   const [hash, setHash] = useState(() => { const h = readRoute(); window.__route = h; return h; });
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     maskUrl(hash);
-    const on = () => { const h = location.hash || "#/"; setHash(h); maskUrl(h); };
+    // Every menu click counts, even to the page you are already on, so it returns to that page's top level.
+    const on = () => { const h = location.hash || "#/"; setHash(h); setTick((t) => t + 1); maskUrl(h); };
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
-  return hash;
+  return [hash, tick];
 }
 
 function NavItem({ to, icon, children, hash, match }) {
@@ -142,7 +144,7 @@ function Sidebar({ hash, open, onClose }) {
 }
 
 function App() {
-  const hash = useHash();
+  const [hash, tick] = useHash();
   const formPath = location.pathname.match(/^\/form\/([\w-]+)\/?$/);
   if (formPath) return <PublicForm key={formPath[1]} id={formPath[1]} />;
   const { loading, user, needsSetup } = useAuth();
@@ -185,7 +187,7 @@ function App() {
       {needsSetup && !loading && !user && parts[0] !== "login" && (
         <p className="banner">This server has no admin yet. <a href="#/login">Finish first-time setup</a></p>
       )}
-      <main>{page}</main>
+      <main key={tick}>{page}</main>
       </div>
     </div>
   );
