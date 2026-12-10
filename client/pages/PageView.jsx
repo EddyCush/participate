@@ -346,7 +346,7 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
     <div ref={root} className={`landing theme-${pg.theme} font-${pg.font} ${preview ? "is-preview" : ""}`} style={style}>
       <header className="topnav">
         <a className="topnav-brand" href={preview ? undefined : `#/e/${ev.id}`} onClick={preview ? (e) => e.preventDefault() : undefined}>
-          {safe(pg.logoUrl) && <img src={pg.logoUrl} alt="" referrerPolicy="no-referrer" />}<span>{ev.orgName}</span>
+          {safe(pg.logoUrl) ? <img src={pg.logoUrl} alt={ev.orgName} referrerPolicy="no-referrer" /> : <span>{ev.orgName}</span>}
         </a>
         <button className="icon-btn topnav-toggle" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
         <nav className={open ? "open" : ""}>
