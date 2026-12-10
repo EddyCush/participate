@@ -123,7 +123,7 @@ function Sidebar({ hash, open, onClose }) {
                     </div>
                   )}
                   <button type="button" className="nav-item" aria-expanded={conOpen} onClick={() => setConOpen(!conOpen)}>
-                    <Icon name="link" size={17} /><span>Connecting</span><span className={`chev ${conOpen ? "open" : ""}`} aria-hidden="true" style={{ marginLeft: "auto", transform: conOpen ? "none" : "rotate(-90deg)" }}>▾</span>
+                    <Icon name="link" size={17} /><span>Engagement</span><span className={`chev ${conOpen ? "open" : ""}`} aria-hidden="true" style={{ marginLeft: "auto", transform: conOpen ? "none" : "rotate(-90deg)" }}>▾</span>
                   </button>
                   {conOpen && (
                     <div className="nav-sub nav-sub2">

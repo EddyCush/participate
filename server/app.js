@@ -195,7 +195,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   /** The standard questions for an event, with any edits the organiser has made. */
   const sysList = (ev) => SYSTEM_QUESTIONS.map((q) => ({ ...q, ...((ev?.sysQuestions || {})[q.id] || {}), ...(q.fixedOptions ? { type: q.type, options: q.options, fixedOptions: true } : {}) }));
   const sysById = (id, ev) => sysList(ev).find((q) => q.id === id);
-  /** The registration questions a webinar asks: from its chosen form (built under Connecting), else its own custom list. */
+  /** The registration questions a webinar asks: from its chosen form (built under Engagement), else its own custom list. */
   /** The question ids a form asks, in order: the questions of its pages (duplicates dropped), or, on older forms, its own list. */
   const formIds = (ev, form) => (form.pageIds ? [...new Set(form.pageIds.flatMap((pid) => (ev.pages || []).find((p) => p.id === pid)?.questionIds || []))] : form.questionIds || []);
   const fieldsOf = (w) => {
