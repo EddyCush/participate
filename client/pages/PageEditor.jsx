@@ -187,6 +187,11 @@ export default function PageEditor({ site = false }) {
     }
   }
 
+  function resetEvent() {
+    if (!window.confirm("Reset this page to the standard layout (title, introduction, webinars)? Blocks you added will be removed. Nothing is saved until you press Save.")) return;
+    edit({ blocks: [{ id: "title", type: "title" }, { id: "intro", type: "intro" }, { id: "webinars", type: "webinars", title: "Webinars", menuLabel: "Webinars" }], heroUrl: "", headline: "", intro: "" });
+  }
+
   async function resetSite() {
     if (!window.confirm("Reset the home page to the original design? Your changes to it will be lost.")) return;
     setBusy(true); setError("");
@@ -206,7 +211,7 @@ export default function PageEditor({ site = false }) {
           <p className="muted small">{site ? "The home page of the whole system: what anyone sees when they open the web address and are not signed in." : "What registrants see when they sign in."} Open the live preview in a new tab to see changes as you make them, and to drag and remove blocks there. Nothing goes live until you save.</p>
         </div>
         <span className="btns nowrap">
-          {site && <button type="button" className="btn ghost" disabled={busy} onClick={resetSite}>Reset to original</button>}
+          {site ? <button type="button" className="btn ghost" disabled={busy} onClick={resetSite}>Reset to original</button> : <button type="button" className="btn ghost" disabled={busy} onClick={resetEvent}>Reset to standard layout</button>}
           <a className="btn ghost" href={`#/preview/${ev.id}`} target="_blank" rel="noopener noreferrer">Live preview ↗</a>
           <a className="btn ghost" href={`#/e/${ev.id}`} target="_blank" rel="noopener noreferrer">View page ↗</a>
         </span>
