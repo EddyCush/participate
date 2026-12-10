@@ -4,7 +4,9 @@ import { fmtDate } from "../api.js";
 import { eventDates } from "./Events.jsx";
 import { StatusBadge } from "./Home.jsx";
 
-const safe = (u) => (/^https:\/\//i.test(u || "") || /^\/uploads\/[\w.-]+$/.test(u || "") ? u : "");
+const safe = (u) => (/^https:\/\//i.test(u || "") || /^\/uploads\/[\w.-]+$/.test(u || "") || /^\/media\/[\w-]+\.mp4$/.test(u || "") ? u : "");
+const isFile = (u) => /\.mp4$/.test(u || "");
+const Vid = ({ url, title }) => (isFile(url) ? <div className="land-video"><video src={url} controls playsInline preload="metadata" /></div> : <div className="land-video"><iframe src={url} title={title} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div>);
 
 /** Small, safe formatting: blank line = new paragraph, "- " = bullet, **bold**, *italic*, [label](https://link). */
 function inline(text) {
@@ -127,7 +129,7 @@ function Block({ b, ev, id, cellTools }) {
       const img = <img className="cover" src={safe(b.url)} alt={b.caption || ""} referrerPolicy="no-referrer" />;
       return <figure id={id} className={`land-fig ${b.width}`}>{safe(b.link) ? <a href={b.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
     }
-    case "video": return <figure id={id} className="land-fig full">{safe(b.url) ? <div className="land-video"><iframe src={b.url} title={b.caption || "Video"} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div> : <p className="muted">Add a video link.</p>}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
+    case "video": return <figure id={id} className="land-fig full">{safe(b.url) ? <Vid url={b.url} title={b.caption || "Video"} /> : <p className="muted">Add a video link.</p>}{b.caption && <figcaption className="muted small">{b.caption}</figcaption>}</figure>;
     case "button": return <p id={id} className={`land-btn ${b.align === "center" ? "center" : ""}`}><a className={`btn ${b.look === "outline" ? "ghost" : ""}`} style={BTN[b.size || "medium"]} href={safe(b.url) || undefined} target="_blank" rel="noopener noreferrer"><Ed value={b.label || "Button"} ph="Button" onCommit={(v) => cx.onText?.(b.id, { label: v })} /></a></p>;
     case "columns": return <div id={id} className="land-cols" style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cols.length)}, minmax(0, 1fr))` }}>{b.cols.map((c, i) => <div key={i}>{safe(c.imageUrl) && <img className="cover" src={c.imageUrl} alt="" referrerPolicy="no-referrer" />}{c.title && <h3><Ed value={c.title} onCommit={(v) => cx.onText?.(b.id, { cols: b.cols.map((x, j) => (j === i ? { ...x, title: v } : x)) })} /></h3>}<EdArea value={c.body} render={rich} onCommit={(v) => cx.onText?.(b.id, { cols: b.cols.map((x, j) => (j === i ? { ...x, body: v } : x)) })} /></div>)}</div>;
     case "gallery": return <section id={id}><T>{b.title}</T><div className="land-gallery">{b.images.map((g, i) => { const img = <img src={safe(g.url)} alt={g.caption || ""} referrerPolicy="no-referrer" />; return <figure key={i}>{safe(g.link) ? <a href={g.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{g.caption && <figcaption className="muted small">{g.caption}</figcaption>}</figure>; })}</div></section>;
@@ -165,7 +167,7 @@ function Block({ b, ev, id, cellTools }) {
             <div className="btns">{btn(b.btn1Label, b.btn1Url, false, "btn1Label")}{btn(b.btn2Label, b.btn2Url, true, "btn2Label")}</div>
           </div>
           <div className="lh-card">
-            {safe(b.videoUrl) ? <div className="land-video"><iframe src={b.videoUrl} title="Video" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div> : safe(b.imageUrl) ? <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" /> : (
+            {safe(b.videoUrl) ? <Vid url={b.videoUrl} title="Video" /> : safe(b.imageUrl) ? <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" /> : (
               <a className="card" href={w ? `#/w/${w.id}` : undefined}>
                 <div className="lh-art">{w && <StatusBadge status={w.status} />}</div>
                 <b className="lh-title">{w ? w.title : "Your next webinar will appear here"}</b>

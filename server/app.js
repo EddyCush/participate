@@ -18,6 +18,7 @@ const MIME = {
   ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json",
   ".png": "image/png",
+  ".mp4": "video/mp4",
 };
 
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
@@ -36,6 +37,7 @@ function safeEqual(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+const MEDIA_URL = /^\/media\/[\w-]+\.mp4$/; // videos shipped with the app
 const UPLOAD_URL = /^\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
 const IMAGE_TYPES = [["png", [0x89, 0x50, 0x4e, 0x47], "image/png"], ["jpg", [0xff, 0xd8, 0xff], "image/jpeg"], ["gif", [0x47, 0x49, 0x46, 0x38], "image/gif"]];
 const UPLOAD_MIME = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
@@ -304,7 +306,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
   const rid = (v) => (/^[\w-]{1,24}$/.test(String(v || "")) ? String(v) : randomBytes(4).toString("hex"));
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   const cleanPage = (pg) => {
-    const link = (v, label) => { const u = clip(v, 500); if (!u) return ""; if (UPLOAD_URL.test(u)) return u; if (!/^https:\/\//i.test(u)) throw new HttpError(400, `${label} must start with https://`); return u; };
+    const link = (v, label) => { const u = clip(v, 500); if (!u) return ""; if (UPLOAD_URL.test(u) || MEDIA_URL.test(u)) return u; if (!/^https:\/\//i.test(u)) throw new HttpError(400, `${label} must start with https://`); return u; };
     const arr = (v, max, label) => { if (v === undefined || v === null) return []; if (!Array.isArray(v) || v.length > max) throw new HttpError(400, `${label}: up to ${max} items`); return v; };
     const need = (v, msg) => { if (!v) throw new HttpError(400, msg); return v; };
     const accent = clip(pg.accent, 7);
@@ -1436,7 +1438,16 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
     if (!file.startsWith(staticDir)) return send(res, 403, "Forbidden");
     try {
       const buf = await readFile(file);
-      res.writeHead(200, { "Content-Type": MIME[extname(file)] || "application/octet-stream" });
+      const type = MIME[extname(file)] || "application/octet-stream";
+      const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+      if (rg && extname(file) === ".mp4") { // lets videos start quickly and be skipped through
+        const start = rg[1] === "" ? Math.max(0, buf.length - Number(rg[2])) : Number(rg[1]);
+        const end = rg[1] === "" || rg[2] === "" ? buf.length - 1 : Math.min(Number(rg[2]), buf.length - 1);
+        if (start > end || start >= buf.length) { res.writeHead(416, { "Content-Range": `bytes */${buf.length}` }); return res.end(); }
+        res.writeHead(206, { "Content-Type": type, "Accept-Ranges": "bytes", "Content-Range": `bytes ${start}-${end}/${buf.length}`, "Content-Length": end - start + 1 });
+        return res.end(buf.subarray(start, end + 1));
+      }
+      res.writeHead(200, { "Content-Type": type, "Accept-Ranges": "bytes" });
       res.end(buf);
     } catch {
       try {

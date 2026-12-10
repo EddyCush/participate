@@ -864,3 +864,11 @@ test("hero block can show a video instead of the webinar card", async () => {
   assert.equal(r.status, 200, r.text);
   assert.match(r.json.page.blocks.find((b) => b.type === "hero").videoUrl, /youtube(-nocookie)?\.com\/embed\/dQw4w9WgXcQ/);
 });
+
+test("a video shipped with the app can be used on the home page", async () => {
+  const page = (await admin.call("/api/events/site")).json.page;
+  const blocks = page.blocks.map((b) => (b.type === "hero" ? { ...b, videoUrl: "/media/participate-explainer.mp4" } : b));
+  const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: { ...page, blocks } } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.page.blocks.find((b) => b.type === "hero").videoUrl, "/media/participate-explainer.mp4");
+});
