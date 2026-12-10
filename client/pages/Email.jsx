@@ -54,6 +54,7 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   const [dirty, setDirty] = useState(false);
   const [link, setLink] = useState({ url: "https://", text: "" });
   const [grid, setGrid] = useState([0, 0]);
+  const [imgSel, setImgSel] = useState(null); // the picture being resized: { el, top, left, w, h }
 
   useEffect(() => { if (ed.current) ed.current.innerHTML = sanitizeHtml(tpl.html || STARTER) || "<p><br></p>"; }, []);
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setDirty(true); setNote(""); };
@@ -79,6 +80,22 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   const listStyle = (kind, type) => { cmd(kind === "ul" ? "insertUnorderedList" : "insertOrderedList"); const s = getSelection(); let n = s.anchorNode; n = n?.nodeType === 1 ? n : n?.parentElement; const l = n?.closest(kind); if (l) l.style.listStyleType = type; };
   const align = (a) => cmd({ left: "justifyLeft", center: "justifyCenter", right: "justifyRight", full: "justifyFull" }[a]);
   const useSource = () => { if (!source) { setSrc(ed.current.innerHTML); setSource(true); } else { ed.current.innerHTML = sanitizeHtml(src) || "<p><br></p>"; setSource(false); touched(); } };
+
+  // picture resizing: drag a corner, the picture keeps its shape
+  const rectOf = (el) => { const r = el.getBoundingClientRect(), c = wrap.current.getBoundingClientRect(); return { top: r.top - c.top, left: r.left - c.left, w: r.width, h: r.height }; };
+  const pickImg = (e) => { if (e.target.tagName === "IMG") { const r = window.getSelection(); r.removeAllRanges(); setImgSel({ el: e.target, ...rectOf(e.target) }); } else setImgSel(null); };
+  const dragImg = (corner) => (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const el = imgSel.el, startX = e.clientX, startW = el.getBoundingClientRect().width, maxW = ed.current.clientWidth - 48, left = corner.includes("l");
+    const move = (m) => {
+      const w = Math.round(Math.min(maxW, Math.max(24, startW + (left ? startX - m.clientX : m.clientX - startX))));
+      el.removeAttribute("width"); el.removeAttribute("height");
+      el.style.width = w + "px"; el.style.height = "auto"; el.style.maxWidth = "100%";
+      setImgSel({ el, ...rectOf(el) });
+    };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); touched(); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
 
   // table actions
   const T = (fn) => { const c = cellOf(); if (!c) return; const t = c.closest("table"); fn(c, t, c.parentElement, [...c.parentElement.children].indexOf(c)); touched(); setBar(null); };
@@ -175,11 +192,17 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
               {[["borders", "Table borders on or off", "▦"], ["del", "Delete table", "✕"], null, ["colBefore", "Add column before", "⇤+"], ["colAfter", "Add column after", "+⇥"], ["colDel", "Delete column", "|✕"], null, ["rowBefore", "Add row above", "⤒+"], ["rowAfter", "Add row below", "+⤓"], ["rowDel", "Delete row", "—✕"]].map((x, i) => x ? <button key={x[0]} type="button" className="ee-btn" title={x[1]} aria-label={x[1]} onMouseDown={(e) => { e.preventDefault(); tableOps[x[0]](); }}>{x[2]}</button> : <span key={i} className="ee-sep" />)}
             </div>
           )}
+          {imgSel && !source && (
+            <div className="ee-imgsel" style={{ top: imgSel.top, left: imgSel.left, width: imgSel.w, height: imgSel.h }}>
+              {["tl", "tr", "bl", "br"].map((c) => <span key={c} className={`ee-h-${c}`} onPointerDown={dragImg(c)} />)}
+              <span className="ee-imgsize">{Math.round(imgSel.w)} px wide</span>
+            </div>
+          )}
           {source
             ? <textarea className="ee-src" value={src} onChange={(e) => { setSrc(e.target.value); touched(); }} spellCheck={false} aria-label="HTML code" />
             : null}
           <div className="ee-page" style={{ width: device === "phone" ? 375 : "100%", display: source ? "none" : "block" }}>
-            <div ref={ed} className="ee-area" contentEditable suppressContentEditableWarning spellCheck={spell} role="textbox" aria-multiline="true" aria-label="Email body" onInput={touched} onBlur={saveSel} onKeyUp={saveSel} onMouseUp={saveSel} />
+            <div ref={ed} className="ee-area" contentEditable suppressContentEditableWarning spellCheck={spell} role="textbox" aria-multiline="true" aria-label="Email body" onInput={() => { touched(); setImgSel(null); }} onBlur={saveSel} onKeyUp={saveSel} onMouseUp={saveSel} onClick={pickImg} />
           </div>
         </div>
         <p className="hint">Placeholders such as #first_name# and #event_name# are filled in for each person when the email is sent. Press # in the toolbar for the full list.</p>

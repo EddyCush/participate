@@ -656,3 +656,9 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .ee-saved .ee-row { padding: 12px 0; }
 .ee-saved .ee-row + .ee-row { border-top: 1px solid var(--line, #2a2a3c); }
 .ee-saved .btn.small { padding: 5px 14px; }
+.ee-imgsel { position: absolute; border: 2px solid #9cc7ff; pointer-events: none; z-index: 4; box-sizing: border-box; }
+.ee-h-tl, .ee-h-tr, .ee-h-bl, .ee-h-br { position: absolute; width: 14px; height: 14px; background: #3d8bff; border: 2px solid #fff; border-radius: 3px; pointer-events: auto; touch-action: none; box-sizing: border-box; }
+.ee-h-tl { top: -8px; left: -8px; cursor: nwse-resize; } .ee-h-br { bottom: -8px; right: -8px; cursor: nwse-resize; }
+.ee-h-tr { top: -8px; right: -8px; cursor: nesw-resize; } .ee-h-bl { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.ee-imgsize { position: absolute; left: 50%; bottom: -30px; transform: translateX(-50%); background: #222; color: #fff; font-size: .75rem; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.ee-area img { cursor: pointer; }
