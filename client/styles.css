@@ -589,3 +589,18 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
   .preview-tab.has-inspector { padding-right: 0; }
   .preview-tab .inspector { position: sticky; top: auto; right: auto; bottom: 0; width: auto; max-height: 45vh; border-left: 0; border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0,0,0,.35); }
 }
+
+/* email builder */
+.row-wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.eb-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.eb-name { flex: 1 1 200px; min-width: 160px; }
+.eb-grid { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 20px; align-items: start; }
+.eb-view { position: sticky; top: 12px; }
+.eb-frame { margin-top: 10px; background: #8884a8; border-radius: 12px; padding: 12px; display: flex; justify-content: center; overflow: auto; }
+.eb-frame iframe { border: 0; background: #fff; border-radius: 8px; max-width: 100%; }
+.eb-block { padding: 10px 12px; }
+.eb-block.off { opacity: .55; }
+.eb-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.eb-tools { display: flex; gap: 4px; }
+.eb-fields { margin-top: 10px; }
+@media (max-width: 900px) { .eb-grid { grid-template-columns: 1fr; } .eb-view { position: static; } }

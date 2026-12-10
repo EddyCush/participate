@@ -953,5 +953,21 @@ test("event email goes to registrants, personalised, and is logged", async () =>
     assert.match(sent[0].text, /#\/join\//);
     assert.equal((await oa.call(p)).json.log.length, 1);
     assert.equal((await new Client(b).call(p)).status, 401);
+
+    // designed emails: saved, validated, rendered as HTML per person
+    const design = { subject: "News for {name}", accent: "#112233", blocks: [{ id: "a", type: "heading", text: "Hello <b>" }, { id: "b", type: "webinar", label: "Next up", button: "Join" }, { id: "c", type: "button", label: "Go", url: "https://example.com" }, { id: "d", type: "bogus" }] };
+    assert.equal((await oa.call(p + "/templates", { method: "POST", body: { name: "Bad", design: { blocks: [{ type: "button", label: "x", url: "javascript:alert(1)" }] } } })).status, 400);
+    const t = (await oa.call(p + "/templates", { method: "POST", body: { name: "News", design } })).json;
+    assert.equal(t.design.blocks.length, 3, "unknown block types are dropped");
+    assert.equal((await oa.call(p + "/templates")).json.length, 1);
+    sent.length = 0;
+    assert.equal((await oa.call(p, { method: "POST", body: { audience: "all", design: t.design } })).json.sent, 1);
+    await new Promise((x) => setTimeout(x, 30));
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].html, /Hello &lt;b&gt;/);
+    assert.match(sent[0].html, /#\/join\//);
+    assert.match(sent[0].text, /Join: https:\/\/x\.example\.com\/#\/join\//);
+    assert.equal((await oa.call(p + "/test", { method: "POST", body: { design: t.design } })).json.to, "ola@mail.test");
+    assert.equal((await oa.call(p + `/templates/${t.id}`, { method: "DELETE" })).status, 200);
   } finally { srv.closeAllConnections?.(); srv.close(); }
 });
