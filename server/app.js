@@ -1253,14 +1253,14 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           const b = m === "POST" || m === "PUT" ? await readBody(req) : {};
           if (m === "POST" && !p[3]) {
             if (templates().length >= 100) throw new HttpError(400, "That's the most saved emails an event can hold");
-            const c = cleanTpl(b); if (!c.name) throw new HttpError(400, "Please give the template a name");
+            const c = cleanTpl(b); if (!c.name) throw new HttpError(400, "Please give the template a name"); if (!c.subject) throw new HttpError(400, "Please add a subject");
             const t = { id: randomUUID().slice(0, 8), eventId: ev.id, ...c, updatedAt: new Date().toISOString() };
             db.emailTemplates.push(t); store.save();
             return send(res, 201, shape(t));
           }
           const t = templates().find((x) => x.id === p[3]);
           if (!t) throw new HttpError(404, "Saved email not found");
-          if (m === "PUT") { const c = cleanTpl(b); if (!c.name) throw new HttpError(400, "Please give the template a name"); Object.assign(t, c, { updatedAt: new Date().toISOString() }); store.save(); return send(res, 200, shape(t)); }
+          if (m === "PUT") { const c = cleanTpl(b); if (!c.name) throw new HttpError(400, "Please give the template a name"); if (!c.subject) throw new HttpError(400, "Please add a subject"); Object.assign(t, c, { updatedAt: new Date().toISOString() }); store.save(); return send(res, 200, shape(t)); }
           if (m === "DELETE") { db.emailTemplates.splice(db.emailTemplates.indexOf(t), 1); store.save(); return send(res, 200, { ok: true }); }
         }
         if (p[2] === "test" && m === "POST") {

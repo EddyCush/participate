@@ -97,6 +97,8 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   const current = () => ({ ...f, html: sanitizeHtml(source ? src : ed.current.innerHTML) });
   const guard = async (what, fn) => { setBusy(what); setError(""); setNote(""); try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(""); } };
   const save = () => guard("save", async () => {
+    if (!f.name.trim()) throw new Error("Please give the template a name");
+    if (!f.subject.trim()) throw new Error("Please add a subject");
     const body = current();
     const t = id ? await api(`/api/admin/events/${ev.id}/email/templates/${id}`, { method: "PUT", body }) : await api(`/api/admin/events/${ev.id}/email/templates`, { method: "POST", body });
     setId(t.id); setDirty(false); setNote("Saved."); onSaved();
@@ -117,7 +119,7 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
         <h1>Select email template</h1>
         <label>Template name *<input value={f.name} onChange={set("name")} maxLength={80} /></label>
         <label>Template description<input value={f.description} onChange={set("description")} maxLength={300} placeholder="Template description" /></label>
-        <label>Subject<input value={f.subject} onChange={set("subject")} maxLength={150} placeholder="#event_name# Information" /></label>
+        <label>Subject *<input value={f.subject} onChange={set("subject")} maxLength={150} placeholder="#event_name# Information" /></label>
         <div className="ee-toolbar" role="toolbar" aria-label="Formatting">
           <Menu label="Arial" title="Font" wide>{FONTS.map((x) => <button key={x} type="button" data-pick className="ee-item" style={{ fontFamily: x }} onClick={() => cmd("fontName", x)}>{x}</button>)}</Menu>
           <Menu label="14px" title="Font size">{SIZES.map((n) => <button key={n} type="button" data-pick className="ee-item" onClick={() => px(n)}>{n}px</button>)}</Menu>

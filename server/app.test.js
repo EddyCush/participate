@@ -943,7 +943,8 @@ test("email templates: sanitised, placeholders filled per person, sent as HTML",
     const p = `/api/admin/events/${ev.id}/email`;
     assert.equal((await oa.call(p)).json.audiences[0].count, 1);
     assert.equal((await new Client(b).call(p)).status, 401);
-    assert.equal((await oa.call(p + "/templates", { method: "POST", body: { name: "", html: "<p>x</p>" } })).status, 400);
+    assert.equal((await oa.call(p + "/templates", { method: "POST", body: { name: "", subject: "s", html: "<p>x</p>" } })).status, 400);
+    assert.equal((await oa.call(p + "/templates", { method: "POST", body: { name: "No subject", subject: " ", html: "<p>x</p>" } })).status, 400);
 
     const evil = '<p onclick="x()" style="color: red; background: url(http://e.com/x)">Hi #first_name#, welcome to #event_name#</p><script>alert(1)</script><a href="javascript:alert(1)">bad</a><a href="#join_link#">Join</a><img src="http://insecure/x.png"><iframe src="https://e.com"></iframe>';
     const t = (await oa.call(p + "/templates", { method: "POST", body: { name: "Welcome", category: "Visitor", subject: "#event_name# info for #first_name#", html: evil } })).json;
