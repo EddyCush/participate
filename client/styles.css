@@ -103,7 +103,7 @@ label.check input { width: auto; }
 /* ---- Midnight Studio ---- */
 .top { background: transparent; border-bottom: 0; padding: 20px 28px; max-width: 1140px; margin: 0 auto; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; letter-spacing: 0; }
-.brand img { height: 34px; width: auto; display: block; }
+.brand img { height: 42px; width: auto; display: block; }
 .top nav a { padding: 10px 6px; }
 .top nav a:last-child { color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 8px 16px; }
 .card, .form, .notice, .side, .matrix, .modal-body { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(10px); }
@@ -276,7 +276,7 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .landing.font-serif { font-family: Georgia, "Times New Roman", serif; }
 .landing.font-serif h1, .landing.font-serif h2, .landing.font-serif h3 { font-family: Georgia, "Times New Roman", serif; }
 .topnav-brand { display: inline-flex; align-items: center; gap: 10px; }
-.topnav-brand img { height: 30px; width: auto; border-radius: 6px; }
+.topnav-brand img { height: 46px; width: auto; border-radius: 6px; }
 .land-block { margin-top: 18px; scroll-margin-top: 80px; }
 .land-block section, .land-block figure, .land-block > div, .land-block > p, .land-block > h1, .land-block > h2, .land-block > h3 { scroll-margin-top: 80px; }
 .land-h.center, p.center, .center { text-align: center; }
