@@ -76,7 +76,7 @@ const extensions = [
       const px = (v) => (/^\d+(\.\d+)?px$/.test(v || "") ? Math.round(parseFloat(v)) : null);
       return { ...this.parent?.(), width: { default: null, parseHTML: (el) => Number(el.getAttribute("width")) || px(el.style.width) }, height: { default: null, parseHTML: (el) => Number(el.getAttribute("height")) || null } };
     },
-  }).configure({ resize: { enabled: true, minWidth: 24, minHeight: 24, alwaysPreserveAspectRatio: true } }),
+  }).configure({ inline: true, resize: { enabled: true, minWidth: 24, minHeight: 24, alwaysPreserveAspectRatio: true } }),
   TableKit.configure({ table: { resizable: false } }),
   KeepStyle,
 ];
@@ -90,6 +90,10 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   const [device, setDevice] = useState("desktop");
   const [spell, setSpell] = useState(true);
   const [bar, setBar] = useState(null); // floating table toolbar position
+  const [ibar, setIbar] = useState(null); // floating picture toolbar
+  const [sbar, setSbar] = useState(null); // floating toolbar over selected text
+  const [tlink, setTlink] = useState(null); // address typed in the selected-text toolbar
+  const tlinkOn = useRef(false); tlinkOn.current = tlink !== null;
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -110,16 +114,30 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   useEffect(() => {
     if (!editor) return;
     const place = () => {
-      if (!editor.isActive("table") || !wrap.current) return setBar(null);
-      const { node } = editor.view.domAtPos(editor.state.selection.from);
-      const t = (node.nodeType === 1 ? node : node.parentElement)?.closest("table");
-      if (!t) return setBar(null);
-      const tr = t.getBoundingClientRect(), wr = wrap.current.getBoundingClientRect();
-      setBar({ top: Math.max(4, tr.top - wr.top - 52), left: Math.min(Math.max(8, tr.left - wr.left + 12), Math.max(8, wr.width - 420)) });
+      if (!wrap.current || !editor.view) return;
+      const wr = wrap.current.getBoundingClientRect(), sel = editor.state.selection;
+      const at = (r, w, up = 52) => ({ top: Math.max(4, r.top - wr.top - up), left: Math.min(Math.max(8, r.left - wr.left), Math.max(8, wr.width - w)) });
+      // table
+      let tb = null;
+      if (editor.isActive("table")) {
+        const { node } = editor.view.domAtPos(sel.from);
+        const t = (node.nodeType === 1 ? node : node.parentElement)?.closest("table");
+        if (t) tb = at({ top: t.getBoundingClientRect().top, left: t.getBoundingClientRect().left + 12 }, 640);
+      }
+      setBar(tb);
+      // picture
+      let ib = null;
+      if (sel.node?.type.name === "image") { const d = editor.view.nodeDOM(sel.from); if (d?.getBoundingClientRect) { const r = d.getBoundingClientRect(); ib = at({ top: r.top, left: r.left + r.width / 2 - 150 }, 320); } }
+      setIbar(ib);
+      // selected text
+      let sb = null;
+      if (!sel.empty && !sel.node && !sel.$anchorCell && (editor.isFocused || tlinkOn.current)) { try { const a = editor.view.coordsAtPos(sel.from), z = editor.view.coordsAtPos(sel.to); sb = at({ top: Math.min(a.top, z.top), left: (a.left + z.left) / 2 - 130 }, 300, 46); } catch { /* off screen */ } }
+      setSbar(sb); if (!sb && !tlinkOn.current) setTlink(null);
     };
-    editor.on("selectionUpdate", place); editor.on("transaction", place); place();
+    editor.on("selectionUpdate", place); editor.on("transaction", place); editor.on("blur", () => setTimeout(() => { if (!document.activeElement?.closest?.(".ee-sbar")) { setSbar(null); setTlink(null); } }, 150)); place();
     return () => { editor.off("selectionUpdate", place); editor.off("transaction", place); };
   }, [editor, inTable]);
+
 
   const run = (fn) => { if (editor) fn(editor.chain().focus()).run(); };
   const insert = (h) => run((c) => c.insertContent(h));
@@ -131,6 +149,13 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
 
   // table actions
   const tableNode = () => { const { $from } = editor.state.selection; for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === "table") return { node: $from.node(d), pos: $from.before(d) }; return null; };
+  const alignBlock = (a) => { const { $from } = editor.state.selection; const pos = $from.before($from.depth), n = $from.parent; editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, textAlign: a })); editor.view.focus(); };
+  const sizeImage = (frac) => {
+    const sel = editor.state.selection, d = editor.view.nodeDOM(sel.from)?.querySelector?.("img") || editor.view.nodeDOM(sel.from);
+    const img = d?.tagName === "IMG" ? d : d?.querySelector?.("img"); if (!img) return;
+    const full = editor.view.dom.clientWidth - 48, w = Math.round(full * frac), h = Math.round(w * (img.naturalHeight / img.naturalWidth || img.getBoundingClientRect().height / img.getBoundingClientRect().width));
+    editor.chain().focus().updateAttributes("image", { width: w, height: h }).run();
+  };
   const toggleBorders = () => {
     const t = tableNode(); if (!t) return;
     const on = t.node.attrs.border === "1" || /border:\s*1px/.test(t.node.attrs.style || "");
@@ -152,6 +177,8 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   const tableOps = {
     borders: toggleBorders,
     del: () => run((c) => c.deleteTable()),
+    merge: () => run((c) => c.mergeCells()), split: () => run((c) => c.splitCell()), header: () => run((c) => c.toggleHeaderRow()),
+    top: () => run((c) => c.setCellAttribute("valign", "top")), middle: () => run((c) => c.setCellAttribute("valign", "middle")),
     colBefore: grow((c) => c.addColumnBefore()), colAfter: grow((c) => c.addColumnAfter()), colDel: () => run((c) => c.deleteColumn()),
     rowBefore: grow((c) => c.addRowBefore()), rowAfter: grow((c) => c.addRowAfter()), rowDel: () => run((c) => c.deleteRow()),
   };
@@ -233,8 +260,36 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
         </div>
         <div className="ee-canvas" ref={wrap}>
           {bar && !source && (
-            <div className="ee-tbar" style={{ top: bar.top, left: bar.left }} onMouseDown={(e) => e.preventDefault()}>
-              {[["borders", "Table borders on or off", "▦"], ["del", "Delete table", "✕"], null, ["colBefore", "Add column before", "⇤+"], ["colAfter", "Add column after", "+⇥"], ["colDel", "Delete column", "|✕"], null, ["rowBefore", "Add row above", "⤒+"], ["rowAfter", "Add row below", "+⤓"], ["rowDel", "Delete row", "—✕"]].map((x, i) => x ? <button key={x[0]} type="button" className="ee-btn" title={x[1]} aria-label={x[1]} onMouseDown={(e) => { e.preventDefault(); tableOps[x[0]](); }}>{x[2]}</button> : <span key={i} className="ee-sep" />)}
+            <div className="ee-tbar" style={{ top: bar.top, left: bar.left }} onMouseDown={(e) => { if (e.target.tagName !== "INPUT") e.preventDefault(); }}>
+              {[["borders", "Table borders on or off", "▦"], ["del", "Delete table", "✕"], null, ["colBefore", "Add column before", "⇤+"], ["colAfter", "Add column after", "+⇥"], ["colDel", "Delete column", "|✕"], null, ["rowBefore", "Add row above", "⤒+"], ["rowAfter", "Add row below", "+⤓"], ["rowDel", "Delete row", "—✕"], null, ["merge", "Merge selected cells (hold Shift and click another cell first)", "⊞"], ["split", "Split merged cell", "⊟"], ["header", "Make the first row a heading row", "H"], ["top", "Align cell content to the top", "⤒"], ["middle", "Align cell content to the middle", "↕"]].map((x, i) => x ? <button key={x[0]} type="button" className="ee-btn" title={x[1]} aria-label={x[1]} onMouseDown={(e) => { e.preventDefault(); tableOps[x[0]](); }}>{x[2]}</button> : <span key={i} className="ee-sep" />)}
+              <label className="ee-btn ee-cellcol" title="Cell background colour">▨<input type="color" aria-label="Cell background colour" onChange={(e) => run((c) => c.setCellAttribute("bgcolor", e.target.value))} /></label>
+              <button type="button" className="ee-btn" title="Remove cell colour" aria-label="Remove cell colour" onMouseDown={(e) => { e.preventDefault(); run((c) => c.setCellAttribute("bgcolor", null)); }}>◌</button>
+            </div>
+          )}
+          {ibar && !source && (
+            <div className="ee-tbar" style={{ top: ibar.top, left: ibar.left }} onMouseDown={(e) => e.preventDefault()}>
+              {[["left", "Align left", "⇤"], ["center", "Centre", "↔"], ["right", "Align right", "⇥"]].map(([k, l, g]) => <button key={k} type="button" className="ee-btn" title={l} aria-label={l} onMouseDown={(e) => { e.preventDefault(); alignBlock(k); }}>{g}</button>)}
+              <span className="ee-sep" />
+              {[[0.25, "25%"], [0.5, "50%"], [0.75, "75%"], [1, "100%"]].map(([f2, l]) => <button key={l} type="button" className="ee-btn" title={`Make the picture ${l} of the email width`} onMouseDown={(e) => { e.preventDefault(); sizeImage(f2); }}>{l}</button>)}
+              <span className="ee-sep" />
+              <button type="button" className="ee-btn" title="Delete picture" aria-label="Delete picture" onMouseDown={(e) => { e.preventDefault(); run((c) => c.deleteSelection()); }}>🗑</button>
+            </div>
+          )}
+          {sbar && !source && (
+            <div className="ee-tbar ee-sbar" style={{ top: sbar.top, left: sbar.left }} onMouseDown={(e) => { if (e.target.tagName !== "INPUT") e.preventDefault(); }}>
+              {tlink === null ? <>
+                <button type="button" className="ee-btn" title="Bold" onMouseDown={(e) => { e.preventDefault(); run((c) => c.toggleBold()); }}><b>B</b></button>
+                <button type="button" className="ee-btn" title="Italic" onMouseDown={(e) => { e.preventDefault(); run((c) => c.toggleItalic()); }}><i>I</i></button>
+                <button type="button" className="ee-btn" title="Underline" onMouseDown={(e) => { e.preventDefault(); run((c) => c.toggleUnderline()); }}><u>U</u></button>
+                <button type="button" className="ee-btn" title="Strikethrough" onMouseDown={(e) => { e.preventDefault(); run((c) => c.toggleStrike()); }}><s>S</s></button>
+                <label className="ee-btn ee-cellcol" title="Text colour"><span style={{ borderBottom: "3px solid #d32f2f" }}>A</span><input type="color" aria-label="Text colour" onChange={(e) => run((c) => c.setColor(e.target.value))} /></label>
+                <button type="button" className="ee-btn" title="Make into a link" onMouseDown={(e) => { e.preventDefault(); setTlink(editor.getAttributes("link").href || "https://"); }}>🔗</button>
+                {editor.isActive("link") && <button type="button" className="ee-btn" title="Remove link" onMouseDown={(e) => { e.preventDefault(); run((c) => c.extendMarkRange("link").unsetLink()); }}>⛓✕</button>}
+                <button type="button" className="ee-btn" title="Clear formatting" onMouseDown={(e) => { e.preventDefault(); run((c) => c.unsetAllMarks()); }}>⌫</button>
+              </> : <>
+                <input className="ee-linkin" autoFocus value={tlink} onChange={(e) => setTlink(e.target.value)} placeholder="https://" aria-label="Link address" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); run((c) => c.setLink({ href: tlink.replace(/"/g, "") })); setTlink(null); } if (e.key === "Escape") setTlink(null); }} />
+                <button type="button" className="ee-btn" onMouseDown={(e) => { e.preventDefault(); run((c) => c.setLink({ href: tlink.replace(/"/g, "") })); setTlink(null); }}>Add</button>
+              </>}
             </div>
           )}
           {source && <textarea className="ee-src" value={src} onChange={(e) => { setSrc(e.target.value); touched(); }} spellCheck={false} aria-label="HTML code" />}

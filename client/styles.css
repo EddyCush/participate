@@ -680,3 +680,7 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 [data-resize-handle="bottom-right"] { bottom: -7px !important; right: -7px !important; cursor: nwse-resize; }
 [data-resize-handle="top-right"] { top: -7px !important; right: -7px !important; cursor: nesw-resize; }
 [data-resize-handle="bottom-left"] { bottom: -7px !important; left: -7px !important; cursor: nesw-resize; }
+.ee-tbar { flex-wrap: wrap; max-width: min(640px, 94%); }
+.ee-cellcol { position: relative; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ee-cellcol input[type=color] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+.ee-linkin { width: 200px; margin: 0 4px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: .85rem; color: #222; background: #fff; }
