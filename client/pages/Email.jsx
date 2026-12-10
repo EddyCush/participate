@@ -117,7 +117,6 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
         <h1>Select email template</h1>
         <label>Template name *<input value={f.name} onChange={set("name")} maxLength={80} /></label>
         <label>Template description<input value={f.description} onChange={set("description")} maxLength={300} placeholder="Template description" /></label>
-        <div className="ee-lang"><span className="ee-chip">English *</span></div>
         <label>Subject<input value={f.subject} onChange={set("subject")} maxLength={150} placeholder="#event_name# Information" /></label>
         <h2 className="ee-h">Translation</h2>
         <div className="ee-toolbar" role="toolbar" aria-label="Formatting">
