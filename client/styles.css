@@ -652,3 +652,7 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .ee-list .card { display: flex; flex-direction: column; gap: 20px !important; }
 .ee-list .card > div { gap: 12px; }
 .ee-list > div:has(> .btn) { margin: 8px 0 !important; }
+.ee-list .card.ee-saved { padding: 4px 20px !important; gap: 0 !important; border-radius: 14px; }
+.ee-saved .ee-row { padding: 12px 0; }
+.ee-saved .ee-row + .ee-row { border-top: 1px solid var(--line, #2a2a3c); }
+.ee-saved .btn.small { padding: 5px 14px; }

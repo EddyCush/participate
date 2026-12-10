@@ -224,9 +224,9 @@ export default function Email() {
       {note && <p className="notice">{note}</p>}
       <div><button className="btn" onClick={() => setEdit({})}>Create email</button></div>
       {list.length > 0 && (
-        <div className="card stack"><h2>Saved emails</h2>
+        <div className="card ee-saved">
           {list.map((t) => (
-            <div key={t.id} className="stack">
+            <div key={t.id} className="ee-row">
               <div className="row-wrap" style={{ justifyContent: "space-between" }}>
                 <span><b>{t.name}</b> <span className="muted small">· {t.subject || "no subject"}</span></span>
                 <span className="row-wrap">
