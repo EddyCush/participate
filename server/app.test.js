@@ -888,3 +888,11 @@ test("MP4 videos can be uploaded and played back with range requests", async () 
   assert.equal(part.headers.get("content-type"), "video/mp4");
   assert.equal((await part.arrayBuffer()).byteLength, 100);
 });
+
+test("hero can hide the webinar card", async () => {
+  const page = (await admin.call("/api/events/site")).json.page;
+  const blocks = page.blocks.map((b) => (b.type === "hero" ? { ...b, hideCard: true } : b));
+  const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: { ...page, blocks } } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.page.blocks.find((b) => b.type === "hero").hideCard, true);
+});

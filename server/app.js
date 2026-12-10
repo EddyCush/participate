@@ -346,7 +346,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
       if (type === "hero") {
         const go = (v, label) => { const u = clip(v, 500); if (/^#(webinars|\/[\w/-]{0,80})?$/.test(u)) return u; return link(u, label); }; // an inside link (#webinars, #/login) or a full https address
-        Object.assign(o, { headline: need(clip(x.headline, 120), "The hero needs a headline"), text: clip(x.text, 400), btn1Label: clip(x.btn1Label, 40), btn1Url: go(x.btn1Url, "First button link"), btn2Label: clip(x.btn2Label, 40), btn2Url: go(x.btn2Url, "Second button link"), imageUrl: link(x.imageUrl, "Hero image"), videoUrl: x.videoUrl ? toEmbedUrl(link(x.videoUrl, "Hero video")) : "" });
+        Object.assign(o, { headline: need(clip(x.headline, 120), "The hero needs a headline"), text: clip(x.text, 400), btn1Label: clip(x.btn1Label, 40), btn1Url: go(x.btn1Url, "First button link"), btn2Label: clip(x.btn2Label, 40), btn2Url: go(x.btn2Url, "Second button link"), imageUrl: link(x.imageUrl, "Hero image"), videoUrl: x.videoUrl ? toEmbedUrl(link(x.videoUrl, "Hero video")) : "", hideCard: !!x.hideCard });
       }
       if (type === "spacer") o.size = pick(x.size, ["small", "medium", "large"], "medium");
       if (type === "webinars") o.title = clip(x.title, 80) || "Webinars";

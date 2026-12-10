@@ -567,3 +567,4 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
   .preview-tab .inspector .blk-head { position: sticky; top: -16px; background: var(--panel-solid); padding: 4px 0 10px; z-index: 2; }
 }
 .land-video video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+.land-hero.no-card { grid-template-columns: 1fr; }

@@ -160,13 +160,13 @@ function Block({ b, ev, id, cellTools }) {
       const click = (e, u) => { if (u === "#webinars") { e.preventDefault(); document.querySelector('.landing [data-type="webinars"]')?.scrollIntoView({ behavior: "smooth", block: "start" }); } };
       const btn = (label, u, ghost, k) => label && <a className={`btn ${ghost ? "ghost" : ""}`} href={go(u) || undefined} onClick={(e) => click(e, u)}><Ed value={label} onCommit={(v) => cx.onText?.(b.id, { [k]: v })} /></a>;
       return (
-        <section id={id} className="land-hero">
+        <section id={id} className={`land-hero ${b.hideCard && !safe(b.videoUrl) && !safe(b.imageUrl) ? "no-card" : ""}`}>
           <div className="lh-text">
             <h1><Ed value={b.headline} onCommit={(v) => cx.onText?.(b.id, { headline: v })} /></h1>
             <EdArea value={b.text} render={(t) => <p className="muted">{t}</p>} onCommit={(v) => cx.onText?.(b.id, { text: v })} />
             <div className="btns">{btn(b.btn1Label, b.btn1Url, false, "btn1Label")}{btn(b.btn2Label, b.btn2Url, true, "btn2Label")}</div>
           </div>
-          <div className="lh-card">
+          {!(b.hideCard && !safe(b.videoUrl) && !safe(b.imageUrl)) && <div className="lh-card">
             {safe(b.videoUrl) ? <Vid url={b.videoUrl} title="Video" /> : safe(b.imageUrl) ? <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" /> : (
               <a className="card" href={w ? `#/w/${w.id}` : undefined}>
                 <div className="lh-art">{w && <StatusBadge status={w.status} />}</div>
@@ -175,7 +175,7 @@ function Block({ b, ev, id, cellTools }) {
                 {w && <span className="btn lh-join">{w.status === "live" ? "Join now" : "Register"}</span>}
               </a>
             )}
-          </div>
+          </div>}
         </section>
       );
     }
