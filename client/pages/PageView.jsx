@@ -165,7 +165,7 @@ function Block({ b, ev, id, cellTools }) {
             <div className="btns">{btn(b.btn1Label, b.btn1Url, false, "btn1Label")}{btn(b.btn2Label, b.btn2Url, true, "btn2Label")}</div>
           </div>
           <div className="lh-card">
-            {safe(b.imageUrl) ? <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" /> : (
+            {safe(b.videoUrl) ? <div className="land-video"><iframe src={b.videoUrl} title="Video" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div> : safe(b.imageUrl) ? <img className="cover" src={b.imageUrl} alt="" referrerPolicy="no-referrer" /> : (
               <a className="card" href={w ? `#/w/${w.id}` : undefined}>
                 <div className="lh-art">{w && <StatusBadge status={w.status} />}</div>
                 <b className="lh-title">{w ? w.title : "Your next webinar will appear here"}</b>

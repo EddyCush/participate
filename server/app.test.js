@@ -856,3 +856,11 @@ test("the main Participate page is public and only platform staff can edit it", 
   const bad = { ...page, blocks: [{ type: "hero", headline: "H", btn1Label: "Go", btn1Url: "javascript:alert(1)" }] };
   assert.equal((await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: bad } })).status, 400);
 });
+
+test("hero block can show a video instead of the webinar card", async () => {
+  const page = (await admin.call("/api/events/site")).json.page;
+  const blocks = page.blocks.map((b) => (b.type === "hero" ? { ...b, videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } : b));
+  const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: { ...page, blocks } } });
+  assert.equal(r.status, 200, r.text);
+  assert.match(r.json.page.blocks.find((b) => b.type === "hero").videoUrl, /youtube(-nocookie)?\.com\/embed\/dQw4w9WgXcQ/);
+});
