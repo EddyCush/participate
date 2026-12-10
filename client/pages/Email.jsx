@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useEditor, EditorContent, useEditorState } from "@tiptap/react";
+import { Extension } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { TextStyleKit } from "@tiptap/extension-text-style";
+import TextAlign from "@tiptap/extension-text-align";
+import Image from "@tiptap/extension-image";
+import { TableKit } from "@tiptap/extension-table";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import Login from "./Login.jsx";
@@ -10,7 +17,7 @@ const SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40];
 const SWATCHES = ["#000000", "#444444", "#888888", "#cccccc", "#ffffff", "#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#0288d1", "#1a73e8", "#7b1fa2", "#e91e63", "#6b5bff", "#00acc1"];
 const SYMBOLS = ["£", "$", "€", "¥", "%", "©", "®", "™", "•", "→", "✓", "★"];
 const BLOCKS = {
-  "Button": '<table cellpadding="0" cellspacing="0" style="margin:12px 0"><tr><td style="background-color: #1a73e8; border-radius: 6px; padding: 12px 24px"><a href="https://" style="color: #ffffff; font-weight: bold; text-decoration: none">Button text</a></td></tr></table>',
+  "Button": '<table cellpadding="0" cellspacing="0" style="margin:12px 0"><tr><td style="background-color: #1a73e8; border-radius: 6px; padding: 12px 24px"><p style="margin: 0"><a href="https://" style="color: #ffffff; font-weight: bold; text-decoration: none">Button text</a></p></td></tr></table>',
   "Divider": '<hr style="border: 0; border-top: 1px solid #cccccc; margin: 16px 0">',
   "Event details box": '<table width="100%" cellpadding="12" cellspacing="0" style="border: 1px solid #dddddd; border-collapse: collapse"><tr><td style="background-color: #f6f6fb"><b>#webinar_title#</b><br>#webinar_date#<br><a href="#join_link#">Join the webinar</a></td></tr></table>',
   "Two columns": '<table width="100%" cellpadding="8" cellspacing="0" style="border-collapse: collapse"><tr><td width="50%" valign="top">Left column</td><td width="50%" valign="top">Right column</td></tr></table>',
@@ -37,10 +44,45 @@ function Menu({ label, title, children, wide, active }) {
 }
 const Btn = ({ title, onClick, children, on }) => <button type="button" className={`ee-btn ${on ? "on" : ""}`} title={title} aria-label={title} onMouseDown={(e) => { e.preventDefault(); onClick(); }}>{children}</button>;
 
+
+// Keeps the inline styles and table attributes that email HTML depends on (TipTap would otherwise drop them).
+const KeepStyle = Extension.create({
+  name: "keepStyle",
+  addGlobalAttributes() {
+    return [{
+      types: ["paragraph", "heading", "bulletList", "orderedList", "listItem", "horizontalRule", "table", "tableRow", "tableCell", "tableHeader"],
+      attributes: {
+        style: {
+          default: null,
+          parseHTML: (el) => (el.getAttribute("style") || "").split(";").filter((d) => d.trim() && !/^\s*text-align\s*:/i.test(d)).join(";").trim() || null,
+          renderHTML: (a) => (a.style ? { style: a.style } : {}),
+        },
+      },
+    }, ...[
+      ["table", ["border", "cellpadding", "cellspacing", "width", "bgcolor", "align"]],
+      ["tableCell", ["valign", "width", "bgcolor", "align", "height"]],
+      ["tableHeader", ["valign", "width", "bgcolor", "align", "height"]],
+      ["tableRow", ["valign", "bgcolor"]],
+    ].map(([type, names]) => ({ types: [type], attributes: Object.fromEntries(names.map((n) => [n, { default: null, parseHTML: (el) => el.getAttribute(n), renderHTML: (a) => (a[n] ? { [n]: a[n] } : {}) }])) })),
+    { types: ["link"], attributes: { style: { default: null, parseHTML: (el) => el.getAttribute("style") || null, renderHTML: (a) => (a.style ? { style: a.style } : {}) } } }];
+  },
+});
+const extensions = [
+  StarterKit.configure({ link: { openOnClick: false, autolink: false, HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" } }, codeBlock: false, code: false, blockquote: false }),
+  TextStyleKit.configure({ lineHeight: false }),
+  TextAlign.configure({ types: ["paragraph", "heading"] }),
+  Image.extend({
+    addAttributes() {
+      const px = (v) => (/^\d+(\.\d+)?px$/.test(v || "") ? Math.round(parseFloat(v)) : null);
+      return { ...this.parent?.(), width: { default: null, parseHTML: (el) => Number(el.getAttribute("width")) || px(el.style.width) }, height: { default: null, parseHTML: (el) => Number(el.getAttribute("height")) || null } };
+    },
+  }).configure({ resize: { enabled: true, minWidth: 24, minHeight: 24, alwaysPreserveAspectRatio: true } }),
+  TableKit.configure({ table: { resizable: false } }),
+  KeepStyle,
+];
+
 function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
-  const ed = useRef(null);
   const wrap = useRef(null);
-  const saved = useRef(null);
   const [f, setF] = useState({ name: tpl.name || "", description: tpl.description || "", subject: tpl.subject || "" });
   const [id, setId] = useState(tpl.id || null);
   const [source, setSource] = useState(false);
@@ -54,64 +96,67 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   const [dirty, setDirty] = useState(false);
   const [link, setLink] = useState({ url: "https://", text: "" });
   const [grid, setGrid] = useState([0, 0]);
-  const [imgSel, setImgSel] = useState(null); // the picture being resized: { el, top, left, w, h }
-
-  useEffect(() => { if (ed.current) ed.current.innerHTML = sanitizeHtml(tpl.html || STARTER) || "<p><br></p>"; }, []);
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setDirty(true); setNote(""); };
   const touched = () => { setDirty(true); setNote(""); };
 
-  const saveSel = useCallback(() => { const s = getSelection(); if (s.rangeCount && ed.current?.contains(s.anchorNode)) saved.current = s.getRangeAt(0).cloneRange(); }, []);
-  const restore = () => { ed.current.focus(); const s = getSelection(); if (saved.current) { s.removeAllRanges(); s.addRange(saved.current); } };
-  const cellOf = () => { const s = getSelection(); let n = s.anchorNode; if (!n || !ed.current?.contains(n)) return null; n = n.nodeType === 1 ? n : n.parentElement; return n?.closest("td,th") && ed.current.contains(n.closest("td,th")) ? n.closest("td,th") : null; };
+  const editor = useEditor({
+    extensions,
+    content: sanitizeHtml(tpl.html || STARTER) || "<p></p>",
+    editorProps: { attributes: { class: "ee-area", role: "textbox", "aria-multiline": "true", "aria-label": "Email body", spellcheck: "true" } },
+    onUpdate: () => touched(),
+  });
+  useEffect(() => { if (editor) editor.view.dom.setAttribute("spellcheck", String(spell)); }, [editor, spell]);
+  const inTable = useEditorState({ editor, selector: (s) => !!s.editor?.isActive("table") });
   useEffect(() => {
-    const h = () => {
-      saveSel();
-      const c = cellOf();
-      if (!c || !wrap.current) return setBar(null);
-      const t = c.closest("table"), tr = t.getBoundingClientRect(), wr = wrap.current.getBoundingClientRect();
+    if (!editor) return;
+    const place = () => {
+      if (!editor.isActive("table") || !wrap.current) return setBar(null);
+      const { node } = editor.view.domAtPos(editor.state.selection.from);
+      const t = (node.nodeType === 1 ? node : node.parentElement)?.closest("table");
+      if (!t) return setBar(null);
+      const tr = t.getBoundingClientRect(), wr = wrap.current.getBoundingClientRect();
       setBar({ top: Math.max(4, tr.top - wr.top - 52), left: Math.min(Math.max(8, tr.left - wr.left + 12), Math.max(8, wr.width - 420)) });
     };
-    document.addEventListener("selectionchange", h); return () => document.removeEventListener("selectionchange", h);
-  }, []);
+    editor.on("selectionUpdate", place); editor.on("transaction", place); place();
+    return () => { editor.off("selectionUpdate", place); editor.off("transaction", place); };
+  }, [editor, inTable]);
 
-  const cmd = (c, v = null) => { restore(); document.execCommand("styleWithCSS", false, true); document.execCommand(c, false, v); touched(); saveSel(); };
-  const html = (h) => { restore(); document.execCommand("insertHTML", false, h); touched(); saveSel(); };
-  const px = (n) => { restore(); document.execCommand("styleWithCSS", false, true); document.execCommand("fontSize", false, "7"); ed.current.querySelectorAll('font[size="7"], span[style*="xxx-large"]').forEach((el) => { el.removeAttribute("size"); el.style.fontSize = n + "px"; }); touched(); saveSel(); };
-  const listStyle = (kind, type) => { cmd(kind === "ul" ? "insertUnorderedList" : "insertOrderedList"); const s = getSelection(); let n = s.anchorNode; n = n?.nodeType === 1 ? n : n?.parentElement; const l = n?.closest(kind); if (l) l.style.listStyleType = type; };
-  const align = (a) => cmd({ left: "justifyLeft", center: "justifyCenter", right: "justifyRight", full: "justifyFull" }[a]);
-  const useSource = () => { if (!source) { setSrc(ed.current.innerHTML); setSource(true); } else { ed.current.innerHTML = sanitizeHtml(src) || "<p><br></p>"; setSource(false); touched(); } };
-
-  // picture resizing: drag a corner, the picture keeps its shape
-  const rectOf = (el) => { const r = el.getBoundingClientRect(), c = wrap.current.getBoundingClientRect(); return { top: r.top - c.top, left: r.left - c.left, w: r.width, h: r.height }; };
-  const pickImg = (e) => { if (e.target.tagName === "IMG") { const r = window.getSelection(); r.removeAllRanges(); setImgSel({ el: e.target, ...rectOf(e.target) }); } else setImgSel(null); };
-  const dragImg = (corner) => (e) => {
-    e.preventDefault(); e.stopPropagation();
-    const el = imgSel.el, startX = e.clientX, startW = el.getBoundingClientRect().width, maxW = ed.current.clientWidth - 48, left = corner.includes("l");
-    const move = (m) => {
-      const w = Math.round(Math.min(maxW, Math.max(24, startW + (left ? startX - m.clientX : m.clientX - startX))));
-      el.removeAttribute("width"); el.removeAttribute("height");
-      el.style.width = w + "px"; el.style.height = "auto"; el.style.maxWidth = "100%";
-      setImgSel({ el, ...rectOf(el) });
-    };
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); touched(); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  const run = (fn) => { if (editor) fn(editor.chain().focus()).run(); };
+  const insert = (h) => run((c) => c.insertContent(h));
+  const listStyle = (kind, type) => run((c) => (kind === "ul" ? c.toggleBulletList() : c.toggleOrderedList()).updateAttributes(kind === "ul" ? "bulletList" : "orderedList", { style: `list-style-type: ${type}` }));
+  const useSource = () => {
+    if (!source) { setSrc(editor.getHTML()); setSource(true); }
+    else { editor.commands.setContent(sanitizeHtml(src) || "<p></p>"); setSource(false); touched(); }
   };
 
   // table actions
-  const T = (fn) => { const c = cellOf(); if (!c) return; const t = c.closest("table"); fn(c, t, c.parentElement, [...c.parentElement.children].indexOf(c)); touched(); setBar(null); };
-  const mkCell = (like) => { const n = document.createElement(like.tagName.toLowerCase()); n.setAttribute("style", like.getAttribute("style") || ""); n.setAttribute("valign", "top"); n.innerHTML = "&nbsp;"; return n; };
+  const tableNode = () => { const { $from } = editor.state.selection; for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === "table") return { node: $from.node(d), pos: $from.before(d) }; return null; };
+  const toggleBorders = () => {
+    const t = tableNode(); if (!t) return;
+    const on = t.node.attrs.border === "1" || /border:\s*1px/.test(t.node.attrs.style || "");
+    const tr = editor.state.tr;
+    const strip = (st) => String(st || "").split(";").filter((d) => d.trim() && !/^\s*border(?!-collapse)\b/i.test(d)).join(";").trim();
+    const withB = (st) => `${strip(st)}${strip(st) ? "; " : ""}border: 1px solid #cccccc`;
+    tr.setNodeMarkup(t.pos, undefined, { ...t.node.attrs, border: on ? "0" : "1", style: on ? strip(t.node.attrs.style) || null : withB(t.node.attrs.style) });
+    t.node.descendants((n, p) => { if (n.type.name === "tableCell" || n.type.name === "tableHeader") tr.setNodeMarkup(t.pos + 1 + p, undefined, { ...n.attrs, style: on ? strip(n.attrs.style) || null : withB(n.attrs.style) }); });
+    editor.view.dispatch(tr); editor.view.focus();
+  };
+  // after adding a row or column, give the new cells the same look as the others (borders and padding)
+  const fixCells = () => {
+    const t = tableNode(); if (!t || (t.node.attrs.border !== "1" && !/border:\s*1px/.test(t.node.attrs.style || ""))) return;
+    const tr = editor.state.tr; let changed = false;
+    t.node.descendants((n, p) => { if ((n.type.name === "tableCell" || n.type.name === "tableHeader") && !/border/.test(n.attrs.style || "")) { tr.setNodeMarkup(t.pos + 1 + p, undefined, { ...n.attrs, valign: n.attrs.valign || "top", style: `${n.attrs.style ? n.attrs.style + "; " : ""}border: 1px solid #cccccc; padding: 6px` }); changed = true; } });
+    if (changed) editor.view.dispatch(tr);
+  };
+  const grow = (fn) => () => { run(fn); fixCells(); };
   const tableOps = {
-    borders: () => T((c, t) => { const on = t.getAttribute("border") === "1" || /border:\s*1px/.test(t.getAttribute("style") || ""); t.setAttribute("border", on ? "0" : "1"); t.style.border = on ? "" : "1px solid #cccccc"; t.querySelectorAll("td,th").forEach((x) => { x.style.border = on ? "" : "1px solid #cccccc"; }); }),
-    del: () => T((c, t) => t.remove()),
-    colBefore: () => T((c, t, tr, i) => t.querySelectorAll("tr").forEach((r) => { const x = r.children[i]; if (x) r.insertBefore(mkCell(x), x); })),
-    colAfter: () => T((c, t, tr, i) => t.querySelectorAll("tr").forEach((r) => { const x = r.children[i]; if (x) x.after(mkCell(x)); })),
-    colDel: () => T((c, t, tr, i) => { if (tr.children.length <= 1) return t.remove(); t.querySelectorAll("tr").forEach((r) => r.children[i]?.remove()); }),
-    rowBefore: () => T((c, t, tr) => { const n = tr.cloneNode(true); n.querySelectorAll("td,th").forEach((x) => { x.innerHTML = "&nbsp;"; }); tr.before(n); }),
-    rowAfter: () => T((c, t, tr) => { const n = tr.cloneNode(true); n.querySelectorAll("td,th").forEach((x) => { x.innerHTML = "&nbsp;"; }); tr.after(n); }),
-    rowDel: () => T((c, t, tr) => { if (t.querySelectorAll("tr").length <= 1) return t.remove(); tr.remove(); }),
+    borders: toggleBorders,
+    del: () => run((c) => c.deleteTable()),
+    colBefore: grow((c) => c.addColumnBefore()), colAfter: grow((c) => c.addColumnAfter()), colDel: () => run((c) => c.deleteColumn()),
+    rowBefore: grow((c) => c.addRowBefore()), rowAfter: grow((c) => c.addRowAfter()), rowDel: () => run((c) => c.deleteRow()),
   };
 
-  const current = () => ({ ...f, html: sanitizeHtml(source ? src : ed.current.innerHTML) });
+  const current = () => ({ ...f, html: sanitizeHtml(source ? src : editor.getHTML()) });
   const guard = async (what, fn) => { setBusy(what); setError(""); setNote(""); try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(""); } };
   const save = () => guard("save", async () => {
     if (!f.name.trim()) throw new Error("Please give the template a name");
@@ -138,47 +183,47 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
         <label>Template description<input value={f.description} onChange={set("description")} maxLength={300} placeholder="Template description" /></label>
         <label>Subject *<input value={f.subject} onChange={set("subject")} maxLength={150} placeholder="#event_name# Information" /></label>
         <div className="ee-toolbar" role="toolbar" aria-label="Formatting">
-          <Menu label="Arial" title="Font" wide>{FONTS.map((x) => <button key={x} type="button" data-pick className="ee-item" style={{ fontFamily: x }} onClick={() => cmd("fontName", x)}>{x}</button>)}</Menu>
-          <Menu label="14px" title="Font size">{SIZES.map((n) => <button key={n} type="button" data-pick className="ee-item" onClick={() => px(n)}>{n}px</button>)}</Menu>
-          <Btn title="Bold" onClick={() => cmd("bold")}><b>B</b></Btn>
-          <Btn title="Italic" onClick={() => cmd("italic")}><i>I</i></Btn>
-          <Btn title="Underline" onClick={() => cmd("underline")}><u>U</u></Btn>
-          <Btn title="Strikethrough" onClick={() => cmd("strikeThrough")}><s>S</s></Btn>
+          <Menu label="Arial" title="Font" wide>{FONTS.map((x) => <button key={x} type="button" data-pick className="ee-item" style={{ fontFamily: x }} onClick={() => run((c) => c.setFontFamily(x))}>{x}</button>)}</Menu>
+          <Menu label="14px" title="Font size">{SIZES.map((n) => <button key={n} type="button" data-pick className="ee-item" onClick={() => run((c) => c.setFontSize(n + "px"))}>{n}px</button>)}</Menu>
+          <Btn title="Bold" onClick={() => run((c) => c.toggleBold())}><b>B</b></Btn>
+          <Btn title="Italic" onClick={() => run((c) => c.toggleItalic())}><i>I</i></Btn>
+          <Btn title="Underline" onClick={() => run((c) => c.toggleUnderline())}><u>U</u></Btn>
+          <Btn title="Strikethrough" onClick={() => run((c) => c.toggleStrike())}><s>S</s></Btn>
           <Menu label={<span className="ee-a" style={{ borderBottom: "3px solid #d32f2f" }}>A</span>} title="Text colour" wide>
-            <div className="ee-sw">{SWATCHES.map((c) => <button key={c} type="button" data-pick className="ee-swatch" style={{ background: c }} aria-label={c} onClick={() => cmd("foreColor", c)} />)}</div>
-            <label className="ee-custom">Custom <input type="color" onChange={(e) => cmd("foreColor", e.target.value)} /></label>
+            <div className="ee-sw">{SWATCHES.map((c) => <button key={c} type="button" data-pick className="ee-swatch" style={{ background: c }} aria-label={c} onClick={() => run((x) => x.setColor(c))} />)}</div>
+            <label className="ee-custom">Custom <input type="color" onChange={(e) => run((x) => x.setColor(e.target.value))} /></label>
           </Menu>
           <Menu label={<span className="ee-a" style={{ background: "#fff176", padding: "0 3px" }}>ab</span>} title="Highlight colour" wide>
-            <div className="ee-sw">{["#fff176", "#a5d6a7", "#81d4fa", "#f48fb1", "#ffcc80", "#ce93d8", "#eeeeee", "transparent"].map((c) => <button key={c} type="button" data-pick className="ee-swatch" style={{ background: c === "transparent" ? "#fff" : c }} aria-label={c} onClick={() => cmd("hiliteColor", c)}>{c === "transparent" ? "✕" : ""}</button>)}</div>
-            <label className="ee-custom">Custom <input type="color" onChange={(e) => cmd("hiliteColor", e.target.value)} /></label>
+            <div className="ee-sw">{["#fff176", "#a5d6a7", "#81d4fa", "#f48fb1", "#ffcc80", "#ce93d8", "#eeeeee", "transparent"].map((c) => <button key={c} type="button" data-pick className="ee-swatch" style={{ background: c === "transparent" ? "#fff" : c }} aria-label={c} onClick={() => run((x) => (c === "transparent" ? x.unsetBackgroundColor() : x.setBackgroundColor(c)))}>{c === "transparent" ? "✕" : ""}</button>)}</div>
+            <label className="ee-custom">Custom <input type="color" onChange={(e) => run((x) => x.setBackgroundColor(e.target.value))} /></label>
           </Menu>
-          <Menu label="☰" title="Alignment">{[["left", "Left"], ["center", "Centre"], ["right", "Right"], ["full", "Justify"]].map(([k, l]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => align(k)}>{l}</button>)}</Menu>
+          <Menu label="☰" title="Alignment">{[["left", "Left"], ["center", "Centre"], ["right", "Right"], ["justify", "Justify"]].map(([k, l]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => run((c) => c.setTextAlign(k))}>{l}</button>)}</Menu>
           <Menu label="• ≡" title="Bullet list">{[["disc", "● Filled dot"], ["circle", "○ Open circle"], ["square", "■ Square"]].map(([k, l]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => listStyle("ul", k)}>{l}</button>)}</Menu>
           <Menu label="1. ≡" title="Numbered list">{[["decimal", "1. 2. 3."], ["lower-alpha", "a. b. c."], ["upper-alpha", "A. B. C."], ["lower-roman", "i. ii. iii."]].map(([k, l]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => listStyle("ol", k)}>{l}</button>)}</Menu>
-          <Menu label="$" title="Insert a symbol"><div className="ee-sw">{SYMBOLS.map((c) => <button key={c} type="button" data-pick className="ee-swatch sym" onClick={() => cmd("insertText", c)}>{c}</button>)}</div></Menu>
+          <Menu label="$" title="Insert a symbol"><div className="ee-sw">{SYMBOLS.map((c) => <button key={c} type="button" data-pick className="ee-swatch sym" onClick={() => insert(c)}>{c}</button>)}</div></Menu>
           <Menu label="▦" title="Insert table" wide>
             <p className="ee-cap">{grid[0] ? `${grid[0]} × ${grid[1]}` : "Choose size"}</p>
-            <div className="ee-grid" onMouseLeave={() => setGrid([0, 0])}>{Array.from({ length: 36 }, (_, i) => { const r = Math.floor(i / 6) + 1, c = (i % 6) + 1; return <button key={i} type="button" data-pick className={`ee-cell ${r <= grid[0] && c <= grid[1] ? "on" : ""}`} aria-label={`${r} by ${c}`} onMouseEnter={() => setGrid([r, c])} onClick={() => html(cellTable(r, c))} />; })}</div>
+            <div className="ee-grid" onMouseLeave={() => setGrid([0, 0])}>{Array.from({ length: 36 }, (_, i) => { const r = Math.floor(i / 6) + 1, c = (i % 6) + 1; return <button key={i} type="button" data-pick className={`ee-cell ${r <= grid[0] && c <= grid[1] ? "on" : ""}`} aria-label={`${r} by ${c}`} onMouseEnter={() => setGrid([r, c])} onClick={() => insert(cellTable(r, c))} />; })}</div>
           </Menu>
           <Menu label="🔗" title="Link" wide>{(close) => (
             <div className="stack" style={{ minWidth: 240 }}>
               <label>Address<input value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} placeholder="https://" /></label>
               <label>Text (if nothing is selected)<input value={link.text} onChange={(e) => setLink({ ...link, text: e.target.value })} /></label>
-              <button type="button" className="btn small" onMouseDown={(e) => { e.preventDefault(); const sel = saved.current && !saved.current.collapsed; if (sel) cmd("createLink", link.url); else html(`<a href="${link.url.replace(/"/g, "")}">${(link.text || link.url).replace(/</g, "&lt;")}</a>`); setLink({ url: "https://", text: "" }); close(); }}>Add link</button>
-              <button type="button" className="btn small ghost" onMouseDown={(e) => { e.preventDefault(); cmd("unlink"); close(); }}>Remove link</button>
+              <button type="button" className="btn small" onMouseDown={(e) => { e.preventDefault(); const url = link.url.replace(/"/g, ""); if (!editor.state.selection.empty) run((c) => c.setLink({ href: url })); else insert(`<a href="${url}">${(link.text || url).replace(/</g, "&lt;")}</a>`); setLink({ url: "https://", text: "" }); close(); }}>Add link</button>
+              <button type="button" className="btn small ghost" onMouseDown={(e) => { e.preventDefault(); run((c) => c.extendMarkRange("link").unsetLink()); close(); }}>Remove link</button>
             </div>
           )}</Menu>
           <Menu label="🖼" title="Image" wide>{(close) => (
-            <div style={{ minWidth: 280 }}><ImageInput value="" onChange={(url) => { if (url) { html(`<img src="${url.replace(/"/g, "")}" alt="" style="max-width: 100%; height: auto">`); close(); } }} /></div>
+            <div style={{ minWidth: 280 }}><ImageInput value="" onChange={(url) => { if (url) { run((c) => c.setImage({ src: url.replace(/"/g, ""), alt: "" })); close(); } }} /></div>
           )}</Menu>
           <Btn title="Show or edit the HTML code" on={source} onClick={useSource}>{"</>"}</Btn>
           <span className="ee-sep" />
-          <Menu label="#" title="Insert a placeholder (filled in for each person)" wide>{(info?.placeholders || []).map(([k, l]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => cmd("insertText", `#${k}#`)}><code>#{k}#</code> <span className="muted small">{l}</span></button>)}</Menu>
-          <Menu label="◧" title="Insert a ready-made block" wide>{Object.entries(BLOCKS).map(([k, h]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => html(h)}>{k}</button>)}</Menu>
-          <Btn title="Undo" onClick={() => cmd("undo")}>↶</Btn>
-          <Btn title="Redo" onClick={() => cmd("redo")}>↷</Btn>
-          <Btn title="Clear formatting" onClick={() => cmd("removeFormat")}>⌫</Btn>
-          <Btn title="Insert a layout table without borders" onClick={() => html(cellTable(1, 2, false))}>▥</Btn>
+          <Menu label="#" title="Insert a placeholder (filled in for each person)" wide>{(info?.placeholders || []).map(([k, l]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => insert(`#${k}#`)}><code>#{k}#</code> <span className="muted small">{l}</span></button>)}</Menu>
+          <Menu label="◧" title="Insert a ready-made block" wide>{Object.entries(BLOCKS).map(([k, h]) => <button key={k} type="button" data-pick className="ee-item" onClick={() => insert(h)}>{k}</button>)}</Menu>
+          <Btn title="Undo" onClick={() => run((c) => c.undo())}>↶</Btn>
+          <Btn title="Redo" onClick={() => run((c) => c.redo())}>↷</Btn>
+          <Btn title="Clear formatting" onClick={() => run((c) => c.unsetAllMarks())}>⌫</Btn>
+          <Btn title="Insert a layout table without borders" onClick={() => insert(cellTable(1, 2, false))}>▥</Btn>
           <Menu label="AB✓" title="Spell check" active={spell}>
             <button type="button" data-pick className="ee-item" onClick={() => setSpell(!spell)}>{spell ? "✓ " : ""}Check spelling as I type</button>
           </Menu>
@@ -192,17 +237,9 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
               {[["borders", "Table borders on or off", "▦"], ["del", "Delete table", "✕"], null, ["colBefore", "Add column before", "⇤+"], ["colAfter", "Add column after", "+⇥"], ["colDel", "Delete column", "|✕"], null, ["rowBefore", "Add row above", "⤒+"], ["rowAfter", "Add row below", "+⤓"], ["rowDel", "Delete row", "—✕"]].map((x, i) => x ? <button key={x[0]} type="button" className="ee-btn" title={x[1]} aria-label={x[1]} onMouseDown={(e) => { e.preventDefault(); tableOps[x[0]](); }}>{x[2]}</button> : <span key={i} className="ee-sep" />)}
             </div>
           )}
-          {imgSel && !source && (
-            <div className="ee-imgsel" style={{ top: imgSel.top, left: imgSel.left, width: imgSel.w, height: imgSel.h }}>
-              {["tl", "tr", "bl", "br"].map((c) => <span key={c} className={`ee-h-${c}`} onPointerDown={dragImg(c)} />)}
-              <span className="ee-imgsize">{Math.round(imgSel.w)} px wide</span>
-            </div>
-          )}
-          {source
-            ? <textarea className="ee-src" value={src} onChange={(e) => { setSrc(e.target.value); touched(); }} spellCheck={false} aria-label="HTML code" />
-            : null}
+          {source && <textarea className="ee-src" value={src} onChange={(e) => { setSrc(e.target.value); touched(); }} spellCheck={false} aria-label="HTML code" />}
           <div className="ee-page" style={{ width: device === "phone" ? 375 : "100%", display: source ? "none" : "block" }}>
-            <div ref={ed} className="ee-area" contentEditable suppressContentEditableWarning spellCheck={spell} role="textbox" aria-multiline="true" aria-label="Email body" onInput={() => { touched(); setImgSel(null); }} onBlur={saveSel} onKeyUp={saveSel} onMouseUp={saveSel} onClick={pickImg} />
+            <EditorContent editor={editor} />
           </div>
         </div>
         <p className="hint">Placeholders such as #first_name# and #event_name# are filled in for each person when the email is sent. Press # in the toolbar for the full list.</p>
