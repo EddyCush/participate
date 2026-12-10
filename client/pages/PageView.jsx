@@ -303,12 +303,15 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
     const handle = e.currentTarget; handle.setPointerCapture?.(e.pointerId);
     const move = (m) => {
       const patch = {};
-      if (axis !== "y") {
+      if (axis === "l") {
+        const w = w0 - (m.clientX - sx);
+        patch.full = undefined; patch.width = Math.min(100, Math.max(10, Math.round((w / inner) * 100))); patch.align = "right";
+      } else if (axis !== "y") {
         const w = w0 + m.clientX - sx;
         if (w > inner * 1.03 || (st.full && w > screenW * 0.97)) { patch.full = true; patch.width = 100; }
         else { patch.full = undefined; patch.width = Math.min(100, Math.max(10, Math.round((w / inner) * 100))); }
       }
-      if (axis !== "x") patch.height = Math.min(1600, Math.max(40, Math.round((h0 + m.clientY - sy) / 10) * 10));
+      if (axis !== "x" && axis !== "l") patch.height = Math.min(1600, Math.max(40, Math.round((h0 + m.clientY - sy) / 10) * 10));
       onText(id, { style: { ...st, ...patch } });
     };
     const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); };
@@ -316,6 +319,7 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
   };
   const grips = (id) => onText && selectedId === id && (
     <>
+      <span className="rz rz-l" title="Drag to change the width from the left" onPointerDown={(e) => startResize(e, id, "l")} />
       <span className="rz rz-r" title="Drag to change the width" onPointerDown={(e) => startResize(e, id, "x")} />
       <span className="rz rz-b" title="Drag to change the height" onPointerDown={(e) => startResize(e, id, "y")} />
       <span className="rz rz-br" title="Drag to change width and height" onPointerDown={(e) => startResize(e, id, "xy")} />

@@ -561,7 +561,7 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .preview-frame.phone .topnav-user { order: 4; margin-left: auto; }
 
 /* Edit panel on the right-hand side (bottom sheet on narrow screens) */
-@media (min-width: 901px) {
+@media (min-width: 1100px) {
   .preview-tab.has-inspector { padding-right: 380px; }
   .preview-tab .inspector { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-height: none; border-top: 0; border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.35); overflow-y: auto; padding: 16px; }
   .preview-tab .inspector .blk-head { position: sticky; top: -16px; background: var(--panel-solid); padding: 4px 0 10px; z-index: 2; }
@@ -581,3 +581,11 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .land-block[style*="height"] figure img, .row-cell[style*="height"] figure img { width: 100%; height: 100%; object-fit: cover; }
 .landing { container-type: inline-size; }
 .landing-main { overflow: visible; }
+
+/* Handles sit just inside the edges so they are never cut off, and the side panel only appears on wide screens */
+.rz-r { right: 2px; } .rz-l { left: 2px; top: 50%; width: 12px; height: 34px; margin-top: -17px; cursor: ew-resize; }
+.rz-b { bottom: 2px; } .rz-br { right: 2px; bottom: 2px; }
+@media (min-width: 901px) and (max-width: 1099px) {
+  .preview-tab.has-inspector { padding-right: 0; }
+  .preview-tab .inspector { position: sticky; top: auto; right: auto; bottom: 0; width: auto; max-height: 45vh; border-left: 0; border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0,0,0,.35); }
+}
