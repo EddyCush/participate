@@ -103,7 +103,7 @@ label.check input { width: auto; }
 /* ---- Midnight Studio ---- */
 .top { background: transparent; border-bottom: 0; padding: 20px 28px; max-width: 1140px; margin: 0 auto; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; letter-spacing: 0; }
-.brand::before { content: ""; width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.brand img { height: 34px; width: auto; display: block; }
 .top nav a { padding: 10px 6px; }
 .top nav a:last-child { color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 8px 16px; }
 .card, .form, .notice, .side, .matrix, .modal-body { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(10px); }

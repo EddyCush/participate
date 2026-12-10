@@ -18,6 +18,7 @@ cpSync("client/index.html", "dist/index.html");
 cpSync("client/styles.css", "dist/styles.css");
 cpSync("client/manifest.webmanifest", "dist/manifest.webmanifest");
 cpSync("client/icon.svg", "dist/icon.svg");
+cpSync("client/logo.svg", "dist/logo.svg");
 cpSync("client/media", "dist/media", { recursive: true });
 
 if (process.argv.includes("--watch")) {

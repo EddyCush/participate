@@ -74,7 +74,7 @@ function Sidebar({ hash, open, onClose }) {
       {open && <div className="scrim" onClick={onClose} />}
       <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Main menu">
         <div className="side-head">
-          <a className="brand" href="#/">Participate</a>
+          <a className="brand" href="#/" aria-label="Participate"><img src="/logo.svg" alt="Participate" /></a>
           <button className="icon-btn only-mobile" onClick={onClose} aria-label="Close menu"><Icon name="close" /></button>
         </div>
         {isPlatform && (
@@ -185,7 +185,7 @@ function App() {
       <div className="content">
         <div className="mobilebar">
           <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Open menu"><Icon name="menu" size={22} /></button>
-          <a className="brand" href="#/">Participate</a>
+          <a className="brand" href="#/" aria-label="Participate"><img src="/logo.svg" alt="Participate" /></a>
         </div>
       {needsSetup && !loading && !user && parts[0] !== "login" && (
         <p className="banner">This server has no admin yet. <a href="#/login">Finish first-time setup</a></p>
