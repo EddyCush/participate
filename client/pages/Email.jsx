@@ -124,15 +124,16 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
         const t = (node.nodeType === 1 ? node : node.parentElement)?.closest("table");
         if (t) tb = at({ top: t.getBoundingClientRect().top, left: t.getBoundingClientRect().left + 12 }, 640);
       }
-      setBar(tb);
       // picture
       let ib = null;
       if (sel.node?.type.name === "image") { const d = editor.view.nodeDOM(sel.from); if (d?.getBoundingClientRect) { const r = d.getBoundingClientRect(); ib = at({ top: r.top, left: r.left + r.width / 2 - 150 }, 320); } }
-      setIbar(ib);
       // selected text
       let sb = null;
       if (!sel.empty && !sel.node && !sel.$anchorCell && (editor.isFocused || tlinkOn.current)) { try { const a = editor.view.coordsAtPos(sel.from), z = editor.view.coordsAtPos(sel.to); sb = at({ top: Math.min(a.top, z.top), left: (a.left + z.left) / 2 - 130 }, 300, 46); } catch { /* off screen */ } }
-      setSbar(sb); if (!sb && !tlinkOn.current) setTlink(null);
+      // only one floating bar at a time: picture, then selected text, then table
+      if (ib) sb = null;
+      setIbar(ib); setSbar(sb); setBar(ib || sb ? null : tb);
+      if (!sb && !tlinkOn.current) setTlink(null);
     };
     editor.on("selectionUpdate", place); editor.on("transaction", place); editor.on("blur", () => setTimeout(() => { if (!document.activeElement?.closest?.(".ee-sbar")) { setSbar(null); setTlink(null); } }, 150)); place();
     return () => { editor.off("selectionUpdate", place); editor.off("transaction", place); };
