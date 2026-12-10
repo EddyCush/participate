@@ -115,10 +115,7 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
       {note && <p className="notice">{note}</p>}
       <div className="card stack">
         <h1>Select email template</h1>
-        <div className="ee-two">
-          <label>Template name *<input value={f.name} onChange={set("name")} maxLength={80} /></label>
-          <label>Template category *<select value={f.category} onChange={set("category")}>{(info?.categories || ["Visitor"]).map((c) => <option key={c}>{c}</option>)}</select></label>
-        </div>
+        <label>Template name *<input value={f.name} onChange={set("name")} maxLength={80} /></label>
         <label>Template description<input value={f.description} onChange={set("description")} maxLength={300} placeholder="Template description" /></label>
         <div className="ee-lang"><span className="ee-chip">English *</span></div>
         <label>Subject<input value={f.subject} onChange={set("subject")} maxLength={150} placeholder="#event_name# Information" /></label>
