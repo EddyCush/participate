@@ -923,3 +923,35 @@ test("a block can be stretched to the full width of the screen", async () => {
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.page.blocks.find((b) => b.type === "hero").style.full, true);
 });
+
+test("event email goes to registrants, personalised, and is logged", async () => {
+  const sent = [];
+  const srv = createApp({ store: new Store(null), adminToken: SETUP, mailer: async (m) => void sent.push(m), publicUrl: "https://x.example.com" });
+  await new Promise((r) => srv.listen(0, r));
+  const b = `http://localhost:${srv.address().port}`;
+  const adm = new Client(b);
+  try {
+    await adm.call("/api/auth/setup", { method: "POST", body: { setupToken: SETUP, name: "Root", email: "root@example.com", password: PW } });
+    await adm.call("/api/platform/orgs", { method: "POST", body: { name: "Mail Co", adminName: "Ola", adminEmail: "ola@mail.test", adminPassword: PW } });
+    const oa = new Client(b);
+    await oa.call("/api/auth/login", { method: "POST", body: { email: "ola@mail.test", password: PW } });
+    const ev = (await oa.call("/api/admin/events", { method: "POST", body: { name: "Summit" } })).json;
+    const w = (await oa.call("/api/admin/webinars", { method: "POST", body: { title: "Keynote", startsAt: "2030-03-01T10:00:00Z", eventId: ev.id } })).json;
+    await new Client(b).call(`/api/webinars/${w.id}/register`, { method: "POST", body: { name: "Ann Lee", email: "ann@example.com" } });
+    await new Promise((r) => setTimeout(r, 20));
+    sent.length = 0;
+    const p = `/api/admin/events/${ev.id}/email`;
+    const info = (await oa.call(p)).json;
+    assert.equal(info.configured, true);
+    assert.equal(info.audiences[0].count, 1);
+    assert.equal((await oa.call(p, { method: "POST", body: { audience: "all", subject: "", body: "x" } })).status, 400);
+    const r = await oa.call(p, { method: "POST", body: { audience: "all", subject: "Hello", body: "Hi {name}, see you soon.", includeLink: true } });
+    assert.equal(r.json.sent, 1);
+    await new Promise((x) => setTimeout(x, 20));
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /^Hi Ann, see you soon\./);
+    assert.match(sent[0].text, /#\/join\//);
+    assert.equal((await oa.call(p)).json.log.length, 1);
+    assert.equal((await new Client(b).call(p)).status, 401);
+  } finally { srv.closeAllConnections?.(); srv.close(); }
+});

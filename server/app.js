@@ -1219,6 +1219,49 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         store.save();
         return send(res, 201, publicEvent(ev));
       }
+      if ((p = path.match(/^\/api\/admin\/events\/([\w-]+)\/email$/))) {
+        const ev = eventOf(p[1]);
+        if (!ev) throw new HttpError(404, "Event not found");
+        need(req.user, "events.manage", ev.orgId);
+        const hooks = db.webinars.filter((w) => w.eventId === ev.id);
+        const people = (webinarId) => {
+          const seen = new Map();
+          for (const w of hooks) {
+            if (webinarId !== "all" && w.id !== webinarId) continue;
+            for (const r of orgRegs(w)) if (r.email && !seen.has(r.email.toLowerCase())) seen.set(r.email.toLowerCase(), { name: r.name || "", email: r.email, webinar: w, reg: r });
+          }
+          return [...seen.values()];
+        };
+        if (m === "GET") {
+          return send(res, 200, {
+            configured: !!mailer,
+            audiences: [{ id: "all", label: "Everyone registered for this event", count: people("all").length }, ...hooks.map((w) => ({ id: w.id, label: w.title, count: people(w.id).length }))],
+            log: (db.emailLog || []).filter((x) => x.eventId === ev.id).slice(-30).reverse(),
+          });
+        }
+        if (m === "POST") {
+          if (!mailer) throw new HttpError(400, "Email is not set up on this server yet. Ask the platform owner to add the email key.");
+          const b = await readBody(req);
+          const subject = clip(b.subject, 150).trim(); const text = clip(b.body, 8000).trim();
+          if (!subject) throw new HttpError(400, "Please add a subject");
+          if (!text) throw new HttpError(400, "Please write a message");
+          const aud = String(b.audience || "all");
+          if (aud !== "all" && !hooks.some((w) => w.id === aud)) throw new HttpError(400, "Choose who to send to");
+          const list = people(aud).slice(0, 2000);
+          if (!list.length) throw new HttpError(400, "Nobody has registered yet, so there is nobody to email");
+          for (const x of list) {
+            const first = (x.name || "").split(" ")[0] || "there";
+            const link = b.includeLink ? `\n\nYour personal join link for "${x.webinar.title}":\n${joinLink(x.webinar, x.reg)}` : "";
+            sendMail({ to: x.email, subject, text: text.replaceAll("{name}", first) + link });
+          }
+          db.emailLog = db.emailLog || [];
+          const entry = { id: randomUUID().slice(0, 8), eventId: ev.id, subject, audience: aud === "all" ? "Everyone in the event" : hooks.find((w) => w.id === aud).title, count: list.length, by: req.user.name, at: new Date().toISOString() };
+          db.emailLog.push(entry);
+          if (db.emailLog.length > 500) db.emailLog.splice(0, db.emailLog.length - 500);
+          store.save();
+          return send(res, 200, { ok: true, sent: list.length, entry });
+        }
+      }
       if ((p = path.match(/^\/api\/admin\/events\/([\w-]+)$/))) {
         const ev = eventOf(p[1]);
         if (!ev) throw new HttpError(404, "Event not found");

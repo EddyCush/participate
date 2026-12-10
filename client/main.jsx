@@ -14,6 +14,7 @@ import DataHub from "./pages/DataHub.jsx";
 import Landing from "./pages/Landing.jsx";
 import Forms from "./pages/Forms.jsx";
 import Questions from "./pages/Questions.jsx";
+import Email from "./pages/Email.jsx";
 import Pages from "./pages/Pages.jsx";
 import PublicForm from "./pages/PublicForm.jsx";
 import PageEditor from "./pages/PageEditor.jsx";
@@ -66,6 +67,7 @@ function Sidebar({ hash, open, onClose }) {
   const [orgOpen, setOrgOpen] = useState(true);
   const [evOpen, setEvOpen] = useState(true);
   const [conOpen, setConOpen] = useState(true);
+  const [comOpen, setComOpen] = useState(true);
   useEffect(() => { if (/^#\/admin\/(forms|pages|questions)/.test(hash)) setConOpen(true); }, [hash]);
   const hub = isPlatform || can("registrants.view");
   const initials = (user?.name || "").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
@@ -112,6 +114,14 @@ function Sidebar({ hash, open, onClose }) {
                   <NavItem to="#/admin/webinars" icon="list" hash={hash} match={(p) => p === "/admin/webinars" || p.startsWith("/w/") || p.startsWith("/room/")}>Webinars</NavItem>
                   <NavItem to="#/admin/page" icon="globe" hash={hash}>Public Page</NavItem>
                   {hub && <NavItem to="#/admin/data" icon="data" hash={hash} match={(p) => p.startsWith("/admin/data")}>Data Hub</NavItem>}
+                  <button type="button" className="nav-item" aria-expanded={comOpen} onClick={() => setComOpen(!comOpen)}>
+                    <Icon name="mail" size={17} /><span>Communication</span><span className={`chev ${comOpen ? "open" : ""}`} aria-hidden="true" style={{ marginLeft: "auto", transform: comOpen ? "none" : "rotate(-90deg)" }}>▾</span>
+                  </button>
+                  {comOpen && (
+                    <div className="nav-sub nav-sub2">
+                      <NavItem to="#/admin/email" icon="mail" hash={hash}>Email</NavItem>
+                    </div>
+                  )}
                   <button type="button" className="nav-item" aria-expanded={conOpen} onClick={() => setConOpen(!conOpen)}>
                     <Icon name="link" size={17} /><span>Connecting</span><span className={`chev ${conOpen ? "open" : ""}`} aria-hidden="true" style={{ marginLeft: "auto", transform: conOpen ? "none" : "rotate(-90deg)" }}>▾</span>
                   </button>
@@ -167,6 +177,7 @@ function App() {
   else if (parts[0] === "admin" && parts[1] === "page") page = <PageEditor />;
   else if (parts[0] === "admin" && parts[1] === "forms") page = <Forms />;
   else if (parts[0] === "admin" && parts[1] === "questions") page = <Questions />;
+  else if (parts[0] === "admin" && parts[1] === "email") page = <Email />;
   else if (parts[0] === "admin" && parts[1] === "pages") page = <Pages />;
   else if (parts[0] === "admin" && parts[1] === "data") page = <DataHub key={parts[2] || "list"} webinarId={parts[2]} />;
   else if (parts[0] === "admin" && parts[1] === "settings") page = <OrgSettings />;
