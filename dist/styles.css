@@ -684,7 +684,3 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .ee-cellcol { position: relative; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .ee-cellcol input[type=color] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
 .ee-linkin { width: 200px; margin: 0 4px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: .85rem; color: #222; background: #fff; }
-/* keep the whole toolbar on one row on desktop screens */
-.ee-toolbar { gap: 1px; padding: 6px 8px; }
-.ee-toolbar .ee-btn { min-width: 30px; padding: 0 5px; }
-.ee-toolbar .ee-sep { margin: 0 3px; }
