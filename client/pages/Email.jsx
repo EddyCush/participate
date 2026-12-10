@@ -100,9 +100,7 @@ export default function Email() {
         <p className="muted small">Build emails for <b>{ev.name}</b> from blocks, see how they will look, and send them to the people registered.</p>
         {info && !info.configured && <p className="notice">Email isn't switched on for this system yet, so emails can't be sent. You can still design and save them.</p>}
         {error && <p className="error">{error}</p>}
-        <div className="card stack"><h2>Start a new email</h2>
-          <div className="row-wrap">{Object.keys(STARTERS).map((k) => <button key={k} className="btn" onClick={() => startNew(k)}>{k}</button>)}</div>
-        </div>
+        <div><button className="btn" onClick={() => startNew("Blank")}>Create email</button></div>
         {tpls.length > 0 && (
           <div className="card stack"><h2>Saved emails</h2>
             {tpls.map((t) => (
