@@ -89,8 +89,9 @@ const SPACE = { none: 0, small: 8, medium: 18, large: 44 };
 const boxStyle = (b, inRow) => {
   const st = b.style && typeof b.style === "object" ? b.style : {};
   const s = {};
-  if (st.width) { s.width = `${st.width}%`; if (inRow) s.flex = "0 0 auto"; }
   if (st.height) { if (["video", "image", "gallery"].includes(b.type)) s.height = st.height; else s.minHeight = st.height; }
+  if (st.width) { s.width = `${st.width}%`; if (inRow) s.flex = "0 0 auto"; }
+  if (!inRow && st.full) { s.width = "100cqw"; s.maxWidth = "none"; s.marginLeft = "calc(50% - 50cqw)"; s.marginRight = 0; return { ...s, ...(st.spaceTop ? { marginTop: SPACE[st.spaceTop] } : {}), ...(st.spaceBottom ? { marginBottom: SPACE[st.spaceBottom] } : {}) }; }
   if (st.align) s.textAlign = st.align;
   if (inRow && st.align) s.justifySelf = st.align === "left" ? "start" : st.align === "right" ? "end" : "center";
   if (!inRow && st.width && st.width < 100) { s.marginLeft = st.align === "center" || st.align === "right" ? "auto" : 0; s.marginRight = st.align === "right" ? 0 : st.align === "center" || !st.align || st.align === "left" ? "auto" : 0; }
@@ -295,12 +296,18 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
     const r = el.getBoundingClientRect();
     const b = getBlockById(pg.blocks, id);
     const st = (b?.style && typeof b.style === "object" ? b.style : {});
-    const base = r.width / ((st.width || 100) / 100);
+    const main = el.parentElement, cs = getComputedStyle(main);
+    const inner = main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); // the normal page width
+    const screenW = el.closest(".landing").clientWidth;
     const sx = e.clientX, sy = e.clientY, w0 = r.width, h0 = r.height;
     const handle = e.currentTarget; handle.setPointerCapture?.(e.pointerId);
     const move = (m) => {
       const patch = {};
-      if (axis !== "y") patch.width = Math.min(100, Math.max(10, Math.round(((w0 + m.clientX - sx) / base) * 100)));
+      if (axis !== "y") {
+        const w = w0 + m.clientX - sx;
+        if (w > inner * 1.03 || (st.full && w > screenW * 0.97)) { patch.full = true; patch.width = 100; }
+        else { patch.full = undefined; patch.width = Math.min(100, Math.max(10, Math.round((w / inner) * 100))); }
+      }
       if (axis !== "x") patch.height = Math.min(1600, Math.max(40, Math.round((h0 + m.clientY - sy) / 10) * 10));
       onText(id, { style: { ...st, ...patch } });
     };

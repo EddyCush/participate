@@ -915,3 +915,11 @@ test("any width and height can be set on a block", async () => {
   assert.equal(st.width, 57);
   assert.equal(st.height, 480);
 });
+
+test("a block can be stretched to the full width of the screen", async () => {
+  const page = (await admin.call("/api/events/site")).json.page;
+  const blocks = page.blocks.map((b) => (b.type === "hero" ? { ...b, style: { full: true } } : b));
+  const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: { ...page, blocks } } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.page.blocks.find((b) => b.type === "hero").style.full, true);
+});

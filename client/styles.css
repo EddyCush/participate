@@ -579,3 +579,5 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .land-block[style*="height"] > figure, .row-cell[style*="height"] > figure { height: 100%; margin: 0; }
 .land-block[style*="height"] .land-video, .row-cell[style*="height"] .land-video { height: 100%; aspect-ratio: auto; }
 .land-block[style*="height"] figure img, .row-cell[style*="height"] figure img { width: 100%; height: 100%; object-fit: cover; }
+.landing { container-type: inline-size; }
+.landing-main { overflow: visible; }

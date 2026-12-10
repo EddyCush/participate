@@ -320,6 +320,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       const style = {};
       const w = Math.floor(Number(st.width) || 0);
       if (w >= 10 && w <= 100) style.width = w;
+      if (st.full === true) style.full = true;
       const hgt = Math.floor(Number(st.height) || 0);
       if (hgt >= 40 && hgt <= 1600) style.height = hgt;
       if (["left", "center", "right"].includes(st.align)) style.align = st.align;

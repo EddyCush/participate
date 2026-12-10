@@ -12,6 +12,7 @@ export default function BlockStyle({ b, set }) {
       <Field label={`Width: ${st.width ? `${st.width}%` : "fit to content"}`}>
         <span className="scale-row"><input type="range" min={10} max={100} step={1} value={st.width || 100} onChange={(e) => style({ width: Number(e.target.value) })} /><button type="button" className="btn small ghost" onClick={() => style({ width: undefined })}>Auto</button></span>
       </Field>
+      <label className="check"><input type="checkbox" checked={!!st.full} onChange={(e) => style({ full: e.target.checked ? true : undefined })} /> Stretch to the full width of the screen (top-level blocks)</label>
       <Field label={`Height: ${st.height ? `${st.height}px` : "automatic"}`}>
         <span className="scale-row"><input type="range" min={40} max={900} step={10} value={st.height || 300} onChange={(e) => style({ height: Number(e.target.value) })} /><button type="button" className="btn small ghost" onClick={() => style({ height: undefined })}>Auto</button></span>
       </Field>
