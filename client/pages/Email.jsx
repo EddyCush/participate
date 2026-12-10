@@ -41,7 +41,7 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
   const ed = useRef(null);
   const wrap = useRef(null);
   const saved = useRef(null);
-  const [f, setF] = useState({ name: tpl.name || "", category: tpl.category || "Visitor", description: tpl.description || "", subject: tpl.subject || "" });
+  const [f, setF] = useState({ name: tpl.name || "", description: tpl.description || "", subject: tpl.subject || "" });
   const [id, setId] = useState(tpl.id || null);
   const [source, setSource] = useState(false);
   const [src, setSrc] = useState("");
@@ -238,7 +238,7 @@ export default function Email() {
           {list.map((t) => (
             <div key={t.id} className="stack">
               <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-                <span><b>{t.name}</b> <span className="muted small">· {t.category} · {t.subject || "no subject"}</span></span>
+                <span><b>{t.name}</b> <span className="muted small">· {t.subject || "no subject"}</span></span>
                 <span className="row-wrap">
                   <button className="btn small" onClick={() => setEdit(t)}>Edit</button>
                   <button className="btn small ghost" onClick={() => { setSendId(sendId === t.id ? null : t.id); setNote(""); }}>Send…</button>
