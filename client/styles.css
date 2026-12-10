@@ -631,3 +631,10 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .ee > .card > label { display: flex; flex-direction: column; gap: 8px; }
 .ee > .card > h1 { margin: 0 0 6px; }
 .ee-toolbar { margin-top: 4px; }
+.ee label { display: flex !important; flex-direction: column; gap: 10px !important; margin: 0 0 8px !important; }
+.ee label > input, .ee label > select, .ee label > textarea { margin-top: 0 !important; }
+.ee .card { padding: 32px !important; }
+.ee .card > * + * { margin-top: 0; }
+.ee-toolbar { margin-top: 24px !important; }
+.ee-canvas { margin-bottom: 4px; }
+.ee .hint { margin-top: 16px !important; }
