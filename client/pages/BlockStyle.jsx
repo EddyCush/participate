@@ -9,7 +9,12 @@ export default function BlockStyle({ b, set }) {
   const style = (patch) => set({ style: { ...st, ...patch } });
   return (
     <div className="style-fields">
-      <Field label="Width"><Sel value={String(st.width || "")} onChange={(v) => style({ width: v ? Number(v) : undefined })} options={[["", "Fit to content"], ["25", "25%"], ["33", "33%"], ["50", "50%"], ["66", "66%"], ["75", "75%"], ["100", "100% (full)"]]} /></Field>
+      <Field label={`Width: ${st.width ? `${st.width}%` : "fit to content"}`}>
+        <span className="scale-row"><input type="range" min={10} max={100} step={1} value={st.width || 100} onChange={(e) => style({ width: Number(e.target.value) })} /><button type="button" className="btn small ghost" onClick={() => style({ width: undefined })}>Auto</button></span>
+      </Field>
+      <Field label={`Height: ${st.height ? `${st.height}px` : "automatic"}`}>
+        <span className="scale-row"><input type="range" min={40} max={900} step={10} value={st.height || 300} onChange={(e) => style({ height: Number(e.target.value) })} /><button type="button" className="btn small ghost" onClick={() => style({ height: undefined })}>Auto</button></span>
+      </Field>
       <Field label="Position"><Sel value={st.align || ""} onChange={(v) => style({ align: v || undefined })} options={[["", "Default"], ["left", "Left"], ["center", "Centre"], ["right", "Right"]]} /></Field>
       <Field label="Space above"><Sel value={st.spaceTop || ""} onChange={(v) => style({ spaceTop: v || undefined })} options={SPACE} /></Field>
       <Field label="Space below"><Sel value={st.spaceBottom || ""} onChange={(v) => style({ spaceBottom: v || undefined })} options={SPACE} /></Field>

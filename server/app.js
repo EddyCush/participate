@@ -319,7 +319,9 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       const st = x.style && typeof x.style === "object" ? x.style : {};
       const style = {};
       const w = Math.floor(Number(st.width) || 0);
-      if ([25, 33, 50, 66, 75, 100].includes(w)) style.width = w;
+      if (w >= 10 && w <= 100) style.width = w;
+      const hgt = Math.floor(Number(st.height) || 0);
+      if (hgt >= 40 && hgt <= 1600) style.height = hgt;
       if (["left", "center", "right"].includes(st.align)) style.align = st.align;
       if (["none", "small", "medium", "large"].includes(st.spaceTop)) style.spaceTop = st.spaceTop;
       if (["none", "small", "medium", "large"].includes(st.spaceBottom)) style.spaceBottom = st.spaceBottom;

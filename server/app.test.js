@@ -905,3 +905,13 @@ test("videos can be set to play automatically", async () => {
   assert.equal(r.json.page.blocks.find((b) => b.type === "hero").autoplay, true);
   assert.equal(r.json.page.blocks.find((b) => b.type === "video").autoplay, true);
 });
+
+test("any width and height can be set on a block", async () => {
+  const page = (await admin.call("/api/events/site")).json.page;
+  const blocks = page.blocks.map((b) => (b.type === "hero" ? { ...b, style: { width: 57, height: 480 } } : b));
+  const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: { ...page, blocks } } });
+  assert.equal(r.status, 200, r.text);
+  const st = r.json.page.blocks.find((b) => b.type === "hero").style;
+  assert.equal(st.width, 57);
+  assert.equal(st.height, 480);
+});

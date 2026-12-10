@@ -568,3 +568,14 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 }
 .land-video video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
 .land-hero.no-card { grid-template-columns: 1fr; }
+
+/* Resize handles and scale controls */
+.rz { position: absolute; z-index: 7; background: var(--accent); border: 2px solid #fff; border-radius: 6px; touch-action: none; }
+.rz-r { right: -7px; top: 50%; width: 12px; height: 34px; margin-top: -17px; cursor: ew-resize; }
+.rz-b { bottom: -7px; left: 50%; height: 12px; width: 34px; margin-left: -17px; cursor: ns-resize; }
+.rz-br { right: -8px; bottom: -8px; width: 18px; height: 18px; cursor: nwse-resize; border-radius: 50%; }
+.scale-row { display: flex; gap: 8px; align-items: center; }
+.scale-row input[type=range] { flex: 1; padding: 0; }
+.land-block[style*="height"] > figure, .row-cell[style*="height"] > figure { height: 100%; margin: 0; }
+.land-block[style*="height"] .land-video, .row-cell[style*="height"] .land-video { height: 100%; aspect-ratio: auto; }
+.land-block[style*="height"] figure img, .row-cell[style*="height"] figure img { width: 100%; height: 100%; object-fit: cover; }

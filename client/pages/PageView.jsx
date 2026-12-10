@@ -2,6 +2,7 @@ import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { PageViewContext } from "./pageCtx.js";
 import { fmtDate } from "../api.js";
 import { eventDates } from "./Events.jsx";
+import { getBlock as getBlockById } from "./pageOps.js";
 import { StatusBadge } from "./Home.jsx";
 
 const safe = (u) => (/^https:\/\//i.test(u || "") || /^\/uploads\/[\w.-]+$/.test(u || "") || /^\/media\/[\w-]+\.mp4$/.test(u || "") ? u : "");
@@ -89,6 +90,7 @@ const boxStyle = (b, inRow) => {
   const st = b.style && typeof b.style === "object" ? b.style : {};
   const s = {};
   if (st.width) { s.width = `${st.width}%`; if (inRow) s.flex = "0 0 auto"; }
+  if (st.height) { if (["video", "image", "gallery"].includes(b.type)) s.height = st.height; else s.minHeight = st.height; }
   if (st.align) s.textAlign = st.align;
   if (inRow && st.align) s.justifySelf = st.align === "left" ? "start" : st.align === "right" ? "end" : "center";
   if (!inRow && st.width && st.width < 100) { s.marginLeft = st.align === "center" || st.align === "right" ? "auto" : 0; s.marginRight = st.align === "right" ? 0 : st.align === "center" || !st.align || st.align === "left" ? "auto" : 0; }
@@ -279,9 +281,37 @@ export default function PageView({ ev, page: pg, right, preview = false, onMove,
   const mark = (id) => `${drag?.src === id ? "dragging" : ""} ${drag?.over?.id === id ? `drop-${drag.over.kind}` : ""} ${selectedId === id ? "selected" : ""}`;
   const controls = (id) => onMove && (
     <>
+      {grips(id)}
       <button type="button" className="drag-handle" aria-label="Drag to move" title="Drag to move" onPointerDown={(e) => startDrag(e, id)}>⠿</button>
       {onDuplicate && <button type="button" className="dup-btn" aria-label="Copy this block" title="Copy this block" onClick={(e) => { e.stopPropagation(); onDuplicate(id); }}>⧉</button>}
       {onRemove && <button type="button" className="remove-btn" aria-label="Remove" title="Remove" onClick={(e) => { e.stopPropagation(); onRemove(id); }}>✕</button>}
+    </>
+  );
+  // Drag the handles on a selected block to make it wider or taller.
+  const startResize = (e, id, axis) => {
+    if (!onText) return;
+    e.preventDefault(); e.stopPropagation();
+    const el = e.currentTarget.closest("[data-bid]");
+    const r = el.getBoundingClientRect();
+    const b = getBlockById(pg.blocks, id);
+    const st = (b?.style && typeof b.style === "object" ? b.style : {});
+    const base = r.width / ((st.width || 100) / 100);
+    const sx = e.clientX, sy = e.clientY, w0 = r.width, h0 = r.height;
+    const handle = e.currentTarget; handle.setPointerCapture?.(e.pointerId);
+    const move = (m) => {
+      const patch = {};
+      if (axis !== "y") patch.width = Math.min(100, Math.max(10, Math.round(((w0 + m.clientX - sx) / base) * 100)));
+      if (axis !== "x") patch.height = Math.min(1600, Math.max(40, Math.round((h0 + m.clientY - sy) / 10) * 10));
+      onText(id, { style: { ...st, ...patch } });
+    };
+    const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); };
+    handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
+  };
+  const grips = (id) => onText && selectedId === id && (
+    <>
+      <span className="rz rz-r" title="Drag to change the width" onPointerDown={(e) => startResize(e, id, "x")} />
+      <span className="rz rz-b" title="Drag to change the height" onPointerDown={(e) => startResize(e, id, "y")} />
+      <span className="rz rz-br" title="Drag to change width and height" onPointerDown={(e) => startResize(e, id, "xy")} />
     </>
   );
   // Clicking something in the preview selects it, so its size and spacing can be changed.
