@@ -118,7 +118,6 @@ function TemplateEditor({ ev, info, tpl, onBack, onSaved }) {
         <label>Template name *<input value={f.name} onChange={set("name")} maxLength={80} /></label>
         <label>Template description<input value={f.description} onChange={set("description")} maxLength={300} placeholder="Template description" /></label>
         <label>Subject<input value={f.subject} onChange={set("subject")} maxLength={150} placeholder="#event_name# Information" /></label>
-        <h2 className="ee-h">Translation</h2>
         <div className="ee-toolbar" role="toolbar" aria-label="Formatting">
           <Menu label="Arial" title="Font" wide>{FONTS.map((x) => <button key={x} type="button" data-pick className="ee-item" style={{ fontFamily: x }} onClick={() => cmd("fontName", x)}>{x}</button>)}</Menu>
           <Menu label="14px" title="Font size">{SIZES.map((n) => <button key={n} type="button" data-pick className="ee-item" onClick={() => px(n)}>{n}px</button>)}</Menu>
