@@ -638,3 +638,5 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .ee-toolbar { margin-top: 24px !important; }
 .ee-canvas { margin-bottom: 4px; }
 .ee .hint { margin-top: 16px !important; }
+.ee .card > h1 { margin: 0 0 18px !important; }
+.ee label { gap: 12px !important; margin-bottom: 14px !important; }
