@@ -872,3 +872,19 @@ test("a video shipped with the app can be used on the home page", async () => {
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.page.blocks.find((b) => b.type === "hero").videoUrl, "/media/participate-explainer.mp4");
 });
+
+test("MP4 videos can be uploaded and played back with range requests", async () => {
+  const host = await makeUser("host", "Vid");
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(300, 1)]);
+  const up = (c, body) => fetch(base + "/api/uploads/video", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Requested-With": "webinar", Cookie: c.cookie }, body });
+  assert.equal((await up(newClient(), mp4)).status, 401);
+  assert.equal((await up(host.c, Buffer.from("not a video at all, sorry"))).status, 400);
+  const ok = await up(host.c, mp4);
+  assert.equal(ok.status, 201);
+  const { url } = await ok.json();
+  assert.match(url, /^\/uploads\/[a-f0-9-]{36}\.mp4$/);
+  const part = await fetch(base + url, { headers: { Range: "bytes=0-99" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-type"), "video/mp4");
+  assert.equal((await part.arrayBuffer()).byteLength, 100);
+});

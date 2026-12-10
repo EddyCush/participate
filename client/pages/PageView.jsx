@@ -5,7 +5,7 @@ import { eventDates } from "./Events.jsx";
 import { StatusBadge } from "./Home.jsx";
 
 const safe = (u) => (/^https:\/\//i.test(u || "") || /^\/uploads\/[\w.-]+$/.test(u || "") || /^\/media\/[\w-]+\.mp4$/.test(u || "") ? u : "");
-const isFile = (u) => /\.mp4$/.test(u || "");
+const isFile = (u) => /\.(mp4|webm)$/.test(u || "");
 const Vid = ({ url, title }) => (isFile(url) ? <div className="land-video"><video src={url} controls playsInline preload="metadata" /></div> : <div className="land-video"><iframe src={url} title={title} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div>);
 
 /** Small, safe formatting: blank line = new paragraph, "- " = bullet, **bold**, *italic*, [label](https://link). */

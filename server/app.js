@@ -38,9 +38,10 @@ function safeEqual(a, b) {
 }
 
 const MEDIA_URL = /^\/media\/[\w-]+\.mp4$/; // videos shipped with the app
-const UPLOAD_URL = /^\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
+const UPLOAD_URL = /^\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp|gif|mp4|webm)$/;
 const IMAGE_TYPES = [["png", [0x89, 0x50, 0x4e, 0x47], "image/png"], ["jpg", [0xff, 0xd8, 0xff], "image/jpeg"], ["gif", [0x47, 0x49, 0x46, 0x38], "image/gif"]];
-const UPLOAD_MIME = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+const UPLOAD_MIME = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", webm: "video/webm" };
+const sniffVideo = (b) => (b.length > 12 && b.toString("latin1", 4, 8) === "ftyp" ? "mp4" : b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? "webm" : "");
 const sniffImage = (b) => {
   for (const [ext, magic] of IMAGE_TYPES) if (magic.every((x, i) => b[i] === x)) return ext;
   if (b.length > 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "webp";
@@ -733,6 +734,26 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       });
       const ext = sniffImage(buf);
       if (!ext) throw new HttpError(400, "Please choose a PNG, JPG, WebP or GIF image");
+      await mkdir(uploadDir, { recursive: true });
+      const name = `${randomUUID()}.${ext}`;
+      await writeFile(join(uploadDir, name), buf);
+      return send(res, 201, { url: `/uploads/${name}` });
+    }
+
+    // Video uploads: raw MP4 or WebM bytes in, a /uploads/... address out. Up to 60 MB.
+    if (m === "POST" && path === "/api/uploads/video") {
+      if (!req.user) throw new HttpError(401, "Please sign in");
+      if (!uploadDir) throw new HttpError(503, "Uploads aren't available on this server");
+      const orgId = isPlatformRole(req.user.role) ? ctxOrg(req) : req.user.orgId;
+      if (!(isPlatformRole(req.user.role) ? hasPlat(req.user, "platform.view_all") : has(req.user, "events.manage", orgId))) throw new HttpError(403, "You don't have permission to upload videos");
+      const buf = await new Promise((resolve, reject) => {
+        const chunks = []; let size = 0;
+        req.on("data", (c) => { size += c.length; if (size > 60_000_000) { reject(new HttpError(413, "Videos can be up to 60 MB")); req.destroy(); } else chunks.push(c); });
+        req.on("end", () => resolve(Buffer.concat(chunks)));
+        req.on("error", reject);
+      });
+      const ext = sniffVideo(buf);
+      if (!ext) throw new HttpError(400, "Please choose an MP4 or WebM video");
       await mkdir(uploadDir, { recursive: true });
       const name = `${randomUUID()}.${ext}`;
       await writeFile(join(uploadDir, name), buf);
@@ -1472,7 +1493,16 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (!uploadDir || !UPLOAD_URL.test(`/uploads/${name}`)) return send(res, 404, "Not found");
         try {
           const buf = await readFile(join(uploadDir, name));
-          res.writeHead(200, { "Content-Type": UPLOAD_MIME[extname(name).slice(1)], "Cache-Control": "public, max-age=31536000, immutable" });
+          const type = UPLOAD_MIME[extname(name).slice(1)];
+          const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+          if (rg && type.startsWith("video/")) {
+            const start = rg[1] === "" ? Math.max(0, buf.length - Number(rg[2])) : Number(rg[1]);
+            const end = rg[1] === "" || rg[2] === "" ? buf.length - 1 : Math.min(Number(rg[2]), buf.length - 1);
+            if (start > end || start >= buf.length) { res.writeHead(416, { "Content-Range": `bytes */${buf.length}` }); return res.end(); }
+            res.writeHead(206, { "Content-Type": type, "Accept-Ranges": "bytes", "Content-Range": `bytes ${start}-${end}/${buf.length}`, "Content-Length": end - start + 1 });
+            return res.end(buf.subarray(start, end + 1));
+          }
+          res.writeHead(200, { "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000, immutable" });
           res.end(buf);
         } catch { send(res, 404, "Not found"); }
       }
