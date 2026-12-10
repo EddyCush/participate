@@ -327,7 +327,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       if (type === "heading") Object.assign(o, { text: need(clip(x.text, 120), "A heading needs some text"), size: pick(x.size, ["h1", "h2", "h3"], "h2"), align: pick(x.align, ["left", "center"], "left") });
       if (type === "text") Object.assign(o, { title: clip(x.title, 80), body: clip(x.body, 4000), imageUrl: link(x.imageUrl, "Image") });
       if (type === "image") Object.assign(o, { url: need(link(x.url, "Image"), "An image block needs an image address"), caption: clip(x.caption, 200), link: link(x.link, "Image link"), width: pick(x.width, ["full", "half"], "full") });
-      if (type === "video") Object.assign(o, { url: toEmbedUrl(need(link(x.url, "Video"), "A video block needs a video link")), caption: clip(x.caption, 200) });
+      if (type === "video") Object.assign(o, { url: toEmbedUrl(need(link(x.url, "Video"), "A video block needs a video link")), caption: clip(x.caption, 200), autoplay: !!x.autoplay });
       if (type === "button") Object.assign(o, { label: need(clip(x.label, 40), "A button needs a label"), url: need(link(x.url, "Button link"), "A button needs a link"), look: pick(x.look ?? (typeof x.style === "string" ? x.style : undefined), ["solid", "outline"], "solid"), size: pick(x.size, ["small", "medium", "large"], "medium"), align: pick(x.align, ["left", "center"], "left") });
       if (type === "columns") o.cols = arr(x.cols, 3, "Columns").map((c) => ({ title: clip(c?.title, 80), body: clip(c?.body, 2000), imageUrl: link(c?.imageUrl, "Column image") }));
       if (type === "gallery") Object.assign(o, { title: clip(x.title, 80), images: arr(x.images, 8, "Gallery").map((i) => ({ url: need(link(i?.url, "Image"), "Every gallery image needs an address"), caption: clip(i?.caption, 120), link: link(i?.link, "Image link") })) });
@@ -346,7 +346,7 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
       }
       if (type === "hero") {
         const go = (v, label) => { const u = clip(v, 500); if (/^#(webinars|\/[\w/-]{0,80})?$/.test(u)) return u; return link(u, label); }; // an inside link (#webinars, #/login) or a full https address
-        Object.assign(o, { headline: need(clip(x.headline, 120), "The hero needs a headline"), text: clip(x.text, 400), btn1Label: clip(x.btn1Label, 40), btn1Url: go(x.btn1Url, "First button link"), btn2Label: clip(x.btn2Label, 40), btn2Url: go(x.btn2Url, "Second button link"), imageUrl: link(x.imageUrl, "Hero image"), videoUrl: x.videoUrl ? toEmbedUrl(link(x.videoUrl, "Hero video")) : "", hideCard: !!x.hideCard });
+        Object.assign(o, { headline: need(clip(x.headline, 120), "The hero needs a headline"), text: clip(x.text, 400), btn1Label: clip(x.btn1Label, 40), btn1Url: go(x.btn1Url, "First button link"), btn2Label: clip(x.btn2Label, 40), btn2Url: go(x.btn2Url, "Second button link"), imageUrl: link(x.imageUrl, "Hero image"), videoUrl: x.videoUrl ? toEmbedUrl(link(x.videoUrl, "Hero video")) : "", hideCard: !!x.hideCard, autoplay: !!x.autoplay });
       }
       if (type === "spacer") o.size = pick(x.size, ["small", "medium", "large"], "medium");
       if (type === "webinars") o.title = clip(x.title, 80) || "Webinars";

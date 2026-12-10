@@ -896,3 +896,12 @@ test("hero can hide the webinar card", async () => {
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.page.blocks.find((b) => b.type === "hero").hideCard, true);
 });
+
+test("videos can be set to play automatically", async () => {
+  const page = (await admin.call("/api/events/site")).json.page;
+  const blocks = [...page.blocks, { type: "video", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", autoplay: true }].map((b) => (b.type === "hero" ? { ...b, videoUrl: "/media/participate-explainer.mp4", autoplay: true } : b));
+  const r = await admin.call("/api/admin/events/site", { method: "PATCH", body: { page: { ...page, blocks } } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.page.blocks.find((b) => b.type === "hero").autoplay, true);
+  assert.equal(r.json.page.blocks.find((b) => b.type === "video").autoplay, true);
+});
