@@ -640,3 +640,15 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .ee .hint { margin-top: 16px !important; }
 .ee .card > h1 { margin: 0 0 18px !important; }
 .ee label { gap: 12px !important; margin-bottom: 14px !important; }
+.ee-list { gap: 24px !important; }
+.ee-list h1 { margin: 0 !important; }
+.ee-list > p { margin: 0 !important; }
+.ee-list .card { padding: 28px !important; gap: 20px !important; }
+.ee-list .card h2 { margin: 0 0 4px !important; }
+.ee-list .notice { padding: 16px 20px; }
+.ee-list { display: flex !important; flex-direction: column; gap: 24px !important; }
+.ee-list > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+.ee-list .card > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+.ee-list .card { display: flex; flex-direction: column; gap: 20px !important; }
+.ee-list .card > div { gap: 12px; }
+.ee-list > div:has(> .btn) { margin: 8px 0 !important; }

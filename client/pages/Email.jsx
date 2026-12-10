@@ -195,9 +195,6 @@ export default function Email() {
   const [info, setInfo] = useState(null);
   const [list, setList] = useState([]);
   const [edit, setEdit] = useState(null);
-  const [sendId, setSendId] = useState(null);
-  const [audience, setAudience] = useState("all");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
 
@@ -206,7 +203,7 @@ export default function Email() {
     api(`/api/admin/events/${ev.id}/email`).then((d) => setInfo((p) => ({ ...p, ...d }))).catch((e) => setError(e.message));
     api(`/api/admin/events/${ev.id}/email/templates`).then((d) => { setList(d.templates); setInfo((p) => ({ ...p, categories: d.categories, placeholders: d.placeholders })); }).catch(() => {});
   };
-  useEffect(() => { setInfo(null); setEdit(null); setSendId(null); setError(""); setNote(""); setAudience("all"); load(); }, [activeEvent]);
+  useEffect(() => { setInfo(null); setEdit(null); setError(""); setNote(""); load(); }, [activeEvent]);
 
   if (loading) return <p className="muted">Loading…</p>;
   if (!user) return <Login next="#/admin/email" />;
@@ -215,17 +212,10 @@ export default function Email() {
 
   if (edit) return <TemplateEditor key={edit.id || "new"} ev={ev} info={info} tpl={edit} onBack={() => { setEdit(null); load(); }} onSaved={load} />;
 
-  const count = info?.audiences?.find((a) => a.id === audience)?.count ?? 0;
-  async function send(t) {
-    if (!window.confirm(`Send "${t.name}" to ${count} ${count === 1 ? "person" : "people"}? It can't be recalled.`)) return;
-    setBusy(true); setError(""); setNote("");
-    try { const r = await api(`/api/admin/events/${ev.id}/email`, { method: "POST", body: { audience, templateId: t.id } }); setNote(`On its way to ${r.sent} ${r.sent === 1 ? "person" : "people"}.`); setSendId(null); load(); }
-    catch (e) { setError(e.message); } finally { setBusy(false); }
-  }
   async function del(t) { if (!window.confirm(`Delete "${t.name}"?`)) return; try { await api(`/api/admin/events/${ev.id}/email/templates/${t.id}`, { method: "DELETE" }); load(); } catch (e) { setError(e.message); } }
 
   return (
-    <section className="stack">
+    <section className="stack ee-list">
       <p className="small"><a href="#/admin">← Events</a></p>
       <h1>Communication · Email</h1>
       <p className="muted small">Email templates for <b>{ev.name}</b>.</p>
@@ -241,17 +231,9 @@ export default function Email() {
                 <span><b>{t.name}</b> <span className="muted small">· {t.subject || "no subject"}</span></span>
                 <span className="row-wrap">
                   <button className="btn small" onClick={() => setEdit(t)}>Edit</button>
-                  <button className="btn small ghost" onClick={() => { setSendId(sendId === t.id ? null : t.id); setNote(""); }}>Send…</button>
                   <button className="btn small ghost" onClick={() => del(t)}>Delete</button>
                 </span>
               </div>
-              {sendId === t.id && (
-                <div className="row-wrap">
-                  <select value={audience} onChange={(e) => setAudience(e.target.value)} aria-label="Send to">{(info?.audiences || []).map((a) => <option key={a.id} value={a.id}>{a.label} ({a.count})</option>)}</select>
-                  <button className="btn" disabled={busy || !info?.configured || !count || !t.subject} onClick={() => send(t)}>{busy ? "Sending…" : `Send to ${count}`}</button>
-                  {!t.subject && <span className="muted small">Add a subject first.</span>}
-                </div>
-              )}
             </div>
           ))}
         </div>
