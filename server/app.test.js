@@ -924,7 +924,7 @@ test("a block can be stretched to the full width of the screen", async () => {
   assert.equal(r.json.page.blocks.find((b) => b.type === "hero").style.full, true);
 });
 
-test("event email goes to registrants, personalised, and is logged", async () => {
+test("email templates: sanitised, placeholders filled per person, sent as HTML", async () => {
   const sent = [];
   const srv = createApp({ store: new Store(null), adminToken: SETUP, mailer: async (m) => void sent.push(m), publicUrl: "https://x.example.com" });
   await new Promise((r) => srv.listen(0, r));
@@ -941,33 +941,27 @@ test("event email goes to registrants, personalised, and is logged", async () =>
     await new Promise((r) => setTimeout(r, 20));
     sent.length = 0;
     const p = `/api/admin/events/${ev.id}/email`;
-    const info = (await oa.call(p)).json;
-    assert.equal(info.configured, true);
-    assert.equal(info.audiences[0].count, 1);
-    assert.equal((await oa.call(p, { method: "POST", body: { audience: "all", subject: "", body: "x" } })).status, 400);
-    const r = await oa.call(p, { method: "POST", body: { audience: "all", subject: "Hello", body: "Hi {name}, see you soon.", includeLink: true } });
-    assert.equal(r.json.sent, 1);
-    await new Promise((x) => setTimeout(x, 20));
-    assert.equal(sent.length, 1);
-    assert.match(sent[0].text, /^Hi Ann, see you soon\./);
-    assert.match(sent[0].text, /#\/join\//);
-    assert.equal((await oa.call(p)).json.log.length, 1);
+    assert.equal((await oa.call(p)).json.audiences[0].count, 1);
     assert.equal((await new Client(b).call(p)).status, 401);
+    assert.equal((await oa.call(p + "/templates", { method: "POST", body: { name: "", html: "<p>x</p>" } })).status, 400);
 
-    // designed emails: saved, validated, rendered as HTML per person
-    const design = { subject: "News for {name}", accent: "#112233", blocks: [{ id: "a", type: "heading", text: "Hello <b>" }, { id: "b", type: "webinar", label: "Next up", button: "Join" }, { id: "c", type: "button", label: "Go", url: "https://example.com" }, { id: "d", type: "bogus" }] };
-    assert.equal((await oa.call(p + "/templates", { method: "POST", body: { name: "Bad", design: { blocks: [{ type: "button", label: "x", url: "javascript:alert(1)" }] } } })).status, 400);
-    const t = (await oa.call(p + "/templates", { method: "POST", body: { name: "News", design } })).json;
-    assert.equal(t.design.blocks.length, 3, "unknown block types are dropped");
-    assert.equal((await oa.call(p + "/templates")).json.length, 1);
-    sent.length = 0;
-    assert.equal((await oa.call(p, { method: "POST", body: { audience: "all", design: t.design } })).json.sent, 1);
+    const evil = '<p onclick="x()" style="color: red; background: url(http://e.com/x)">Hi #first_name#, welcome to #event_name#</p><script>alert(1)</script><a href="javascript:alert(1)">bad</a><a href="#join_link#">Join</a><img src="http://insecure/x.png"><iframe src="https://e.com"></iframe>';
+    const t = (await oa.call(p + "/templates", { method: "POST", body: { name: "Welcome", category: "Visitor", subject: "#event_name# info for #first_name#", html: evil } })).json;
+    assert.doesNotMatch(t.html, /script|onclick|javascript:|iframe|url\(|insecure/);
+    assert.match(t.html, /color: red/);
+    assert.equal((await oa.call(p + "/templates")).json.templates.length, 1);
+
+    assert.equal((await oa.call(p, { method: "POST", body: { audience: "all", templateId: "nope" } })).status, 400);
+    assert.equal((await oa.call(p, { method: "POST", body: { audience: "all", templateId: t.id } })).json.sent, 1);
     await new Promise((x) => setTimeout(x, 30));
     assert.equal(sent.length, 1);
-    assert.match(sent[0].html, /Hello &lt;b&gt;/);
-    assert.match(sent[0].html, /#\/join\//);
-    assert.match(sent[0].text, /Join: https:\/\/x\.example\.com\/#\/join\//);
-    assert.equal((await oa.call(p + "/test", { method: "POST", body: { design: t.design } })).json.to, "ola@mail.test");
+    assert.equal(sent[0].subject, "Summit info for Ann");
+    assert.match(sent[0].html, /Hi Ann, welcome to Summit/);
+    assert.match(sent[0].html, /href="https:\/\/x\.example\.com\/#\/join\//);
+    assert.match(sent[0].text, /Hi Ann, welcome to Summit/);
+    assert.equal((await oa.call(p + "/test", { method: "POST", body: { template: t } })).json.to, "ola@mail.test");
+    assert.equal((await oa.call(p)).json.log.length, 1);
+    assert.equal((await oa.call(p + `/templates/${t.id}`, { method: "PUT", body: { name: "Renamed", subject: "s", html: "<p>y</p>" } })).json.name, "Renamed");
     assert.equal((await oa.call(p + `/templates/${t.id}`, { method: "DELETE" })).status, 200);
   } finally { srv.closeAllConnections?.(); srv.close(); }
 });

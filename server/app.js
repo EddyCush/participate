@@ -1,4 +1,5 @@
-import { renderEmail, BLOCK_TYPES } from "../shared/emailRender.js";
+import { sanitizeHtml, fillPlaceholders, htmlToText, wrapEmail, PLACEHOLDERS } from "../shared/emailHtml.js";
+const PLACEHOLDER_KEYS = PLACEHOLDERS;
 import { COUNTRIES } from "./countries.js";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -1233,48 +1234,41 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
           }
           return [...seen.values()];
         };
-        const colour = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || "")) ? String(v).toLowerCase() : "");
-        const mailUrl = (v) => { const u = clip(v, 500); if (!u || /^\{link\}$/.test(u) || UPLOAD_URL.test(u) || MEDIA_URL.test(u) || /^(https?:\/\/|mailto:)/i.test(u)) return u; throw new HttpError(400, "Links must start with https:// (or be {link})"); };
-        const cleanEmail = (d) => {
-          d = d && typeof d === "object" ? d : {};
-          const blocks = (Array.isArray(d.blocks) ? d.blocks : []).slice(0, 60).filter((b) => b && BLOCK_TYPES.includes(b.type)).map((b) => {
-            const o = { id: clip(b.id, 20) || randomUUID().slice(0, 8), type: b.type, hidden: !!b.hidden };
-            if (b.type === "heading") Object.assign(o, { text: clip(b.text, 200), size: ["large", "medium", "small"].includes(b.size) ? b.size : "medium", align: ["left", "center", "right"].includes(b.align) ? b.align : "left" });
-            if (b.type === "text") Object.assign(o, { body: String(b.body ?? "").slice(0, 6000), align: ["left", "center", "right"].includes(b.align) ? b.align : "left" });
-            if (b.type === "image") Object.assign(o, { url: mailUrl(b.url), link: mailUrl(b.link), alt: clip(b.alt, 200), full: !!b.full });
-            if (b.type === "button") Object.assign(o, { label: clip(b.label, 60), url: mailUrl(b.url), align: ["left", "center", "right"].includes(b.align) ? b.align : "center" });
-            if (b.type === "webinar") Object.assign(o, { label: clip(b.label, 60), button: clip(b.button, 60) });
-            if (b.type === "columns") Object.assign(o, { left: String(b.left ?? "").slice(0, 3000), right: String(b.right ?? "").slice(0, 3000) });
-            if (b.type === "spacer") o.height = Math.min(120, Math.max(8, Math.round(Number(b.height) || 24)));
-            if (b.type === "footer") o.text = String(b.text ?? "").slice(0, 1000);
-            return o;
-          });
-          return { subject: clip(d.subject, 150), preheader: clip(d.preheader, 200), accent: colour(d.accent), bg: colour(d.bg), cardBg: colour(d.cardBg), ink: colour(d.ink), font: ["sans", "serif", "mono"].includes(d.font) ? d.font : "sans", blocks };
+        const CATEGORIES = ["Visitor", "Exhibitor", "Speaker", "Sponsor", "Organiser", "General"];
+        const cleanTpl = (b) => {
+          b = b && typeof b === "object" ? b : {};
+          return { name: clip(b.name, 80), category: CATEGORIES.includes(b.category) ? b.category : "General", description: clip(b.description, 300), subject: clip(b.subject, 150), html: sanitizeHtml(b.html) };
         };
-        const vars = (x) => ({ name: (x.name || "").split(" ")[0] || "there", webinar: x.webinar?.title || "", date: x.webinar ? when(x.webinar.startsAt) : "", link: x.webinar && x.reg ? joinLink(x.webinar, x.reg) : "" });
+        const vars = (x) => {
+          const full = x.name || ""; const [first, ...rest] = full.split(" ");
+          return { first_name: first || "there", last_name: rest.join(" "), full_name: full || "there", email: x.email || "", event_name: ev.name, webinar_title: x.webinar?.title || "", webinar_date: x.webinar ? when(x.webinar.startsAt) : "", join_link: x.webinar && x.reg ? joinLink(x.webinar, x.reg) : "", organisation: orgOf(ev.orgId)?.name || "" };
+        };
         const base = publicUrl;
+        const build = (t, x) => { const v = vars(x); const inner = fillPlaceholders(t.html, v); return { subject: fillPlaceholders(t.subject, v, false), html: wrapEmail(inner, base), text: htmlToText(inner) }; };
         const templates = () => (db.emailTemplates || []).filter((t) => t.eventId === ev.id);
+        const shape = (t) => ({ id: t.id, name: t.name, category: t.category, description: t.description, subject: t.subject, html: t.html, updatedAt: t.updatedAt });
         if (p[2] === "templates") {
           db.emailTemplates = db.emailTemplates || [];
-          if (m === "GET") return send(res, 200, templates().map((t) => ({ id: t.id, name: t.name, design: t.design, updatedAt: t.updatedAt })));
+          if (m === "GET") return send(res, 200, { categories: CATEGORIES, placeholders: PLACEHOLDER_KEYS, templates: templates().map(shape) });
           const b = m === "POST" || m === "PUT" ? await readBody(req) : {};
           if (m === "POST" && !p[3]) {
             if (templates().length >= 100) throw new HttpError(400, "That's the most saved emails an event can hold");
-            const t = { id: randomUUID().slice(0, 8), eventId: ev.id, name: clip(b.name, 80) || "Untitled email", design: cleanEmail(b.design), updatedAt: new Date().toISOString() };
+            const c = cleanTpl(b); if (!c.name) throw new HttpError(400, "Please give the template a name");
+            const t = { id: randomUUID().slice(0, 8), eventId: ev.id, ...c, updatedAt: new Date().toISOString() };
             db.emailTemplates.push(t); store.save();
-            return send(res, 201, { id: t.id, name: t.name, design: t.design, updatedAt: t.updatedAt });
+            return send(res, 201, shape(t));
           }
           const t = templates().find((x) => x.id === p[3]);
           if (!t) throw new HttpError(404, "Saved email not found");
-          if (m === "PUT") { t.name = clip(b.name, 80) || t.name; t.design = cleanEmail(b.design); t.updatedAt = new Date().toISOString(); store.save(); return send(res, 200, { id: t.id, name: t.name, design: t.design, updatedAt: t.updatedAt }); }
+          if (m === "PUT") { const c = cleanTpl(b); if (!c.name) throw new HttpError(400, "Please give the template a name"); Object.assign(t, c, { updatedAt: new Date().toISOString() }); store.save(); return send(res, 200, shape(t)); }
           if (m === "DELETE") { db.emailTemplates.splice(db.emailTemplates.indexOf(t), 1); store.save(); return send(res, 200, { ok: true }); }
         }
         if (p[2] === "test" && m === "POST") {
           if (!mailer) throw new HttpError(400, "Email is not set up on this server yet. Ask the platform owner to add the email key.");
-          const b = await readBody(req); const d = cleanEmail(b.design);
-          const w = hooks.find((x) => x.id === b.audience) || hooks[0];
-          const r = renderEmail(d, vars({ name: req.user.name, webinar: w, reg: w ? { token: "sample" } : null }), base);
-          await mailer({ to: req.user.email, subject: "[Test] " + (d.subject || "(no subject)"), text: r.text, html: r.html });
+          const b = await readBody(req); const c = cleanTpl(b.template || b);
+          const w = hooks[0];
+          const r = build(c, { name: req.user.name, email: req.user.email, webinar: w, reg: w ? { token: "sample" } : null });
+          await mailer({ to: req.user.email, subject: "[Test] " + (r.subject || "(no subject)"), text: r.text, html: r.html });
           return send(res, 200, { ok: true, to: req.user.email });
         }
         if (m === "GET") {
@@ -1287,24 +1281,19 @@ export function createApp({ store, adminToken, staticDir, mailer = null, livekit
         if (m === "POST") {
           if (!mailer) throw new HttpError(400, "Email is not set up on this server yet. Ask the platform owner to add the email key.");
           const b = await readBody(req);
-          const design = b.design ? cleanEmail(b.design) : null;
-          const subject = clip(design ? design.subject : b.subject, 150);
-          const text = String(b.body ?? "").trim().slice(0, 8000);
-          if (!subject) throw new HttpError(400, "Please add a subject");
-          if (design ? !design.blocks.some((x) => !x.hidden) : !text) throw new HttpError(400, "Please add something to the email");
+          const t = templates().find((x) => x.id === b.templateId);
+          if (!t) throw new HttpError(400, "Choose a saved email to send");
+          if (!t.subject) throw new HttpError(400, "Please add a subject");
+          if (!htmlToText(t.html)) throw new HttpError(400, "Please add something to the email");
           const aud = String(b.audience || "all");
           if (aud !== "all" && !hooks.some((w) => w.id === aud)) throw new HttpError(400, "Choose who to send to");
           const list = people(aud).slice(0, 2000);
           if (!list.length) throw new HttpError(400, "Nobody has registered yet, so there is nobody to email");
-          const jobs = list.map((x) => {
-            if (design) { const r = renderEmail(design, vars(x), base); return { to: x.email, subject, text: r.text, html: r.html }; }
-            const first = vars(x).name; const link = b.includeLink ? `\n\nYour personal join link for "${x.webinar.title}":\n${joinLink(x.webinar, x.reg)}` : "";
-            return { to: x.email, subject, text: text.replaceAll("{name}", first) + link };
-          });
+          const jobs = list.map((x) => { const r = build(t, x); return { to: x.email, subject: r.subject, text: r.text, html: r.html }; });
           // Providers limit how fast mail can be sent, so a big list goes out steadily in the background.
           (async () => { for (let i = 0; i < jobs.length; i++) { try { await mailer(jobs[i]); } catch (e) { console.error("[email]", e.message); } if (i < jobs.length - 1) await new Promise((r) => setTimeout(r, 550)); } })();
           db.emailLog = db.emailLog || [];
-          const entry = { id: randomUUID().slice(0, 8), eventId: ev.id, subject, audience: aud === "all" ? "Everyone in the event" : hooks.find((w) => w.id === aud).title, count: list.length, by: req.user.name, at: new Date().toISOString() };
+          const entry = { id: randomUUID().slice(0, 8), eventId: ev.id, subject: t.subject, audience: aud === "all" ? "Everyone in the event" : hooks.find((w) => w.id === aud).title, count: list.length, by: req.user.name, at: new Date().toISOString() };
           db.emailLog.push(entry);
           if (db.emailLog.length > 500) db.emailLog.splice(0, db.emailLog.length - 500);
           store.save();
