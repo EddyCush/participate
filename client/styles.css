@@ -627,3 +627,7 @@ main, .landing-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); 
 .ee-src { width: 100%; min-height: 420px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; background: #fff; color: #222; border: 1px solid #ccc; border-radius: 6px; padding: 12px; }
 .ee-tbar { position: absolute; z-index: 6; background: #fff; border-radius: 10px; box-shadow: 0 6px 22px rgba(0,0,0,.3); padding: 6px; display: flex; gap: 2px; align-items: center; }
 @media (max-width: 700px) { .ee-two { grid-template-columns: 1fr; } }
+.ee > .card { gap: 22px; padding: 28px; }
+.ee > .card > label { display: flex; flex-direction: column; gap: 8px; }
+.ee > .card > h1 { margin: 0 0 6px; }
+.ee-toolbar { margin-top: 4px; }
